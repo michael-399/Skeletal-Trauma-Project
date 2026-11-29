@@ -424,9 +424,9 @@ CREATE TABLE image (
     )
 );
 
-CREATE INDEX idx_individual_publication_id ON individual (publication_id);
-CREATE INDEX idx_lesion_individual_id ON lesion (individual_id);
-CREATE INDEX idx_lesion_filters ON lesion (
+CREATE INDEX IF NOT EXISTS idx_individual_publication_id ON individual (publication_id);
+CREATE INDEX IF NOT EXISTS idx_lesion_individual_id ON lesion (individual_id);
+CREATE INDEX IF NOT EXISTS idx_lesion_filters ON lesion (
     bone,
     side,
     portion,
@@ -435,9 +435,9 @@ CREATE INDEX idx_lesion_filters ON lesion (
     trauma_subtype,
     lesion_pattern
 );
-CREATE INDEX idx_mark_lesion_id ON mark (lesion_id);
-CREATE INDEX idx_measurement_lesion_id ON measurement (lesion_id);
-CREATE INDEX idx_measurement_mark_id ON measurement (mark_id);
-CREATE INDEX idx_image_lesion_id ON image (lesion_id);
-CREATE INDEX idx_image_publication_id ON image (publication_id);
+CREATE INDEX IF NOT EXISTS idx_mark_lesion_id ON mark (lesion_id);
+CREATE INDEX IF NOT EXISTS idx_measurement_lesion_id ON measurement (lesion_id);
+CREATE INDEX IF NOT EXISTS idx_measurement_mark_id ON measurement (mark_id);
+CREATE INDEX IF NOT EXISTS idx_image_lesion_id ON image (lesion_id);
+CREATE INDEX IF NOT EXISTS idx_image_publication_id ON image (publication_id);
 CREATE INDEX IF NOT EXISTS idx_image_clean_version_id ON image (clean_version_id);

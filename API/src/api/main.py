@@ -2,8 +2,9 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI, HTTPException
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
-from api.db import AsyncSessionLocal, engine, get_db
-from api.storage import ensure_bucket_exists, get_s3_client
+from db.session import AsyncSessionLocal, engine, get_db
+from db.storage import ensure_bucket_exists, get_s3_client
+from routers.user_cases import router as user_cases_router
 
 
 @asynccontextmanager
@@ -15,7 +16,8 @@ async def lifespan(app: FastAPI):
     await engine.dispose()
 
 
-app = FastAPI(lifespan=lifespan)
+app = FastAPI(title="Lesion Trauma API", version="0.1.0", lifespan=lifespan)
+app.include_router(user_cases_router, prefix="/api/v1")
 
 
 @app.get("/health")
