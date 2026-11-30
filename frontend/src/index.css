@@ -1,0 +1,115 @@
+/* System fonts only: no CDN assets so the app works offline (NFR-2). */
+:root {
+  --text: #2b2730;
+  --muted: #6b6375;
+  --bg: #fff;
+  --surface: #f6f5f3;
+  --border: #e5e4e7;
+  --accent: #2f5d8a;
+  --ok: #1f7a3f;
+  --error: #b3261e;
+  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
+
+  font: 16px/1.5 var(--sans);
+  color: var(--text);
+  background: var(--bg);
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: #ece9f0;
+    --muted: #a39fab;
+    --bg: #17161a;
+    --surface: #222026;
+    --border: #36333b;
+    --accent: #8cb6e0;
+    --ok: #6fcf8f;
+    --error: #f28b82;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+a {
+  color: var(--accent);
+}
+
+.layout__header {
+  display: flex;
+  align-items: center;
+  gap: 2rem;
+  padding: 0.75rem 1.5rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.layout__brand {
+  font-weight: 600;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.layout__nav {
+  display: flex;
+  gap: 1rem;
+}
+
+.layout__nav a {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.layout__nav a.active {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.layout__main {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 2rem 1.5rem;
+}
+
+.health {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.health__dot {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.health--ok .health__dot {
+  background: var(--ok);
+}
+
+.health--error .health__dot {
+  background: var(--error);
+}
+
+.health__retry {
+  margin-left: 0.5rem;
+  font: inherit;
+  font-size: 0.875rem;
+  padding: 0.15rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+  cursor: pointer;
+}
