@@ -1,0 +1,293 @@
+from uuid import UUID, uuid4
+
+from fastapi import HTTPException, status
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+from contextlib import asynccontextmanager
+from db.storage import delete_object, generate_presigned_get_url, upload_bytes
+from db.repositories.published_case_repo import PublishedCaseRepository
+import models.enums as enum_defs
+from models.schemas import Image, Individual, Lesion, Mark, Measurement, Publication
+from models.published_cases import (
+    LesionCreate,
+    PublicationUpdate,
+    PublishedCaseCreate,
+    PublishedIndividualCreate,
+)
+
+
+class PublishedCaseService:
+    def __init__(self, db: AsyncSession, default_bucket: str | None = None) -> None:
+        self.db = db
+        self.repo = PublishedCaseRepository(db)
+        self.default_bucket = default_bucket
+
+    @asynccontextmanager
+    async def _tx(self):
+        if self.db.in_transaction():
+            async with self.db.begin_nested():
+                yield
+        else:
+            async with self.db.begin():
+                yield
+
+    async def create_published_case(self, payload: PublishedCaseCreate) -> Publication:
+        if payload.publication.doi:
+            existing = await self.repo.get_by_doi(payload.publication.doi)
+            if existing is not None:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="A publication with this DOI already exists",
+                )
+
+        try:
+            async with self._tx():
+                publication = Publication(
+                    citation=payload.publication.citation,
+                    authors=payload.publication.authors,
+                    year=payload.publication.year,
+                    title=payload.publication.title,
+                    journal=payload.publication.journal,
+                    doi=payload.publication.doi,
+                )
+                for ind_in in payload.individuals:
+                    publication.individuals.append(self._build_individual(ind_in))
+
+                await self.repo.add_publication(publication)
+                pub_id = publication.id
+            await self.db.commit()
+        except IntegrityError as exc:
+            await self.db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Duplicate or invalid publication data",
+            ) from exc
+
+        created = await self.repo.get_published_case_by_id(pub_id)
+        assert created is not None
+        return created
+
+    async def list_published_cases(
+        self,
+        *,
+        year: int | None = None,
+        bone: enum_defs.Bone | None = None,
+        timing: enum_defs.Timing | None = None,
+        trauma_category: enum_defs.TraumaCategory | None = None,
+        lesion_pattern: enum_defs.LesionPattern | None = None,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> list[Publication]:
+        return await self.repo.list_published_cases(
+            year=year,
+            bone=bone,
+            timing=timing,
+            trauma_category=trauma_category,
+            lesion_pattern=lesion_pattern,
+            limit=limit,
+            offset=offset,
+        )
+
+    async def get_published_case(self, publication_id: UUID) -> Publication:
+        publication = await self.repo.get_published_case_by_id(publication_id)
+        if publication is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Published case not found",
+            )
+        return publication
+
+    async def update_published_case(
+        self,
+        publication_id: UUID,
+        payload: PublicationUpdate,
+    ) -> Publication:
+        try:
+            async with self._tx():
+                publication = Publication(
+                    citation=payload.publication.citation,
+                    authors=payload.publication.authors,
+                    year=payload.publication.year,
+                    title=payload.publication.title,
+                    journal=payload.publication.journal,
+                    doi=payload.publication.doi,
+                )
+                for ind_in in payload.individuals:
+                    publication.individuals.append(self._build_individual(ind_in))
+
+                await self.repo.add_publication(publication)
+                pub_id = publication.id
+            await self.db.commit()
+        except IntegrityError as exc:
+            await self.db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Duplicate or invalid publication data",
+            ) from exc
+
+        return await self.get_published_case(pub_id)
+
+    async def delete_published_case(self, publication_id: UUID) -> None:
+        async with self._tx():
+            publication = await self.repo.get_published_case_by_id(publication_id)
+            if publication is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Published case not found",
+                )
+            await self.repo.delete_publication(publication)
+
+    async def upload_lesion_image(
+        self,
+        *,
+        publication_id: UUID,
+        lesion_id: UUID,
+        filename: str,
+        content: bytes,
+        content_type: str | None,
+        figure_ref: str | None = None,
+        view: enum_defs.ImageView = enum_defs.ImageView.nr,
+        licence: enum_defs.Licence = enum_defs.Licence.unknown,
+    ) -> Image:
+        publication = await self.get_published_case(publication_id)
+        target_lesion: Lesion | None = None
+        for ind in publication.individuals:
+            for lesion in ind.lesions:
+                if lesion.id == lesion_id:
+                    target_lesion = lesion
+                    break
+            if target_lesion is not None:
+                break
+
+        if target_lesion is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Lesion not found in published case",
+            )
+
+        object_key = f"published/{publication_id}/lesions/{lesion_id}/{uuid4()}_{filename}"
+        bucket, stored_key = upload_bytes(
+            object_key=object_key,
+            data=content,
+            content_type=content_type or "application/octet-stream",
+            bucket_name=self.default_bucket,
+        )
+
+        try:
+            async with self._tx():
+                image = Image(
+                    lesion_id=target_lesion.id,
+                    publication_id=publication.id,
+                    figure_ref=figure_ref,
+                    bucket=bucket,
+                    object_key=stored_key,
+                    file_path=stored_key,
+                    view=view,
+                    licence=licence,
+                    usable=enum_defs.ImageUsable.display_and_ml,
+                )
+                self.db.add(image)
+                await self.db.flush()
+                await self.db.refresh(image)
+                return image
+        except Exception:
+            try:
+                delete_object(bucket_name=bucket, object_key=stored_key)
+            except Exception:
+                pass
+            raise
+
+    def presigned_image_url(self, image: Image, expires_in: int = 900) -> str:
+        return generate_presigned_get_url(
+            bucket_name=image.bucket,
+            object_key=image.object_key,
+            expires_in=expires_in,
+        )
+
+    def _build_individual(self, payload: PublishedIndividualCreate) -> Individual:
+        individual = Individual(
+            label=payload.label,
+            sex=payload.sex,
+            age_category=payload.age_category,
+            age_text=payload.age_text,
+            site=payload.site,
+            country=payload.country,
+            chronology_text=payload.chronology_text,
+            chronology_start_year=payload.chronology_start_year,
+            chronology_end_year=payload.chronology_end_year,
+            other_trauma=payload.other_trauma,
+        )
+        for lesion_in in payload.lesions:
+            individual.lesions.append(self._build_lesion(lesion_in))
+        return individual
+
+    def _build_lesion(self, payload: LesionCreate) -> Lesion:
+        lesion = Lesion(
+            record_source=enum_defs.RecordSource.published,
+            case_ref=payload.case_ref,
+            bone=payload.bone,
+            side=payload.side,
+            portion=payload.portion,
+            aspects=payload.aspects,
+            joint_involvement=payload.joint_involvement,
+            location_text=payload.location_text,
+            examination_methods=payload.examination_methods,
+            preservation_text=payload.preservation_text,
+            lesion_pattern=payload.lesion_pattern,
+            mark_count=payload.mark_count,
+            mark_count_status=payload.mark_count_status,
+            fragmentation=payload.fragmentation,
+            deformation=payload.deformation,
+            morphology_text=payload.morphology_text,
+            timing=payload.timing,
+            healing_present=payload.healing_present,
+            healing_stage=payload.healing_stage,
+            timing_features=payload.timing_features,
+            complications_text=payload.complications_text,
+            trauma_category=payload.trauma_category,
+            trauma_subtype=payload.trauma_subtype,
+            differential=payload.differential,
+            instrument_text=payload.instrument_text,
+            dynamics_text=payload.dynamics_text,
+            vascular_involvement_text=payload.vascular_involvement_text,
+            cause_of_death=payload.cause_of_death,
+            sequence_text=payload.sequence_text,
+            interpretation_by=payload.interpretation_by or enum_defs.InterpretationBy.source_authors,
+            interpretation_text=payload.interpretation_text,
+        )
+
+        for m_in in payload.marks:
+            mark = Mark(
+                label=m_in.label,
+                orientation_text=m_in.orientation_text,
+                cross_section=m_in.cross_section,
+                floor_text=m_in.floor_text,
+                margins=m_in.margins,
+                flaking=m_in.flaking,
+                description_text=m_in.description_text,
+            )
+            for meas_in in m_in.measurements:
+                mark.measurements.append(
+                    Measurement(
+                        lesion=lesion,
+                        quantity=meas_in.quantity,
+                        value=meas_in.value,
+                        unit=meas_in.unit,
+                        status=meas_in.status,
+                        note=meas_in.note,
+                    )
+                )
+            lesion.marks.append(mark)
+
+        for meas_in in payload.measurements:
+            lesion.measurements.append(
+                Measurement(
+                    quantity=meas_in.quantity,
+                    value=meas_in.value,
+                    unit=meas_in.unit,
+                    status=meas_in.status,
+                    note=meas_in.note,
+                )
+            )
+
+        return lesion

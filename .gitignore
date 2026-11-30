@@ -6,3 +6,6 @@ __pycache__/
 node_modules/
 course-files/
 .vscode
+Trauma_UK_English.xlsx
+seed.py
+API/published_case_post_payloads.json

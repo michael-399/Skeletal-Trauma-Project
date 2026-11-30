@@ -156,6 +156,7 @@ CREATE TYPE margin_enum AS ENUM (
 CREATE TYPE timing_enum AS ENUM (
     'antemortem',
     'perimortem',
+    'probably perimortem'
     'postmortem',
     'uncertain',
     'NR',
@@ -205,6 +206,7 @@ CREATE TYPE trauma_category_enum AS ENUM (
     'projectile',
     'not trauma',
     'uncertain',
+    'stress fracture',
     'NR',
     'NA'
 );

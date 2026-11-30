@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from db.session import AsyncSessionLocal, engine, get_db
 from db.storage import ensure_bucket_exists, get_s3_client
 from routers.user_cases import router as user_cases_router
+from routers.published_cases import router as published_cases_router
 
 
 @asynccontextmanager
@@ -18,6 +19,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Lesion Trauma API", version="0.1.0", lifespan=lifespan)
 app.include_router(user_cases_router, prefix="/api/v1")
+app.include_router(published_cases_router, prefix="/api/v1")
 
 
 @app.get("/health")

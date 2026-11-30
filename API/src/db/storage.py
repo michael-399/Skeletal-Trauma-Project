@@ -5,7 +5,7 @@ import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError
 
-from api.config import settings
+from db.config import settings
 
 
 def get_s3_client():
