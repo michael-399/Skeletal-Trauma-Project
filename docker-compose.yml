@@ -61,6 +61,14 @@ services:
       minio:
         condition: service_healthy
     restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "${FRONTEND_PORT:-3000}:80"
+    depends_on:
+      - api
+    restart: unless-stopped
 volumes:
   pgdata:
   miniodata:
