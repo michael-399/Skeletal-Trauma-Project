@@ -1,51 +1,78 @@
-
+from contextlib import asynccontextmanager
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import models.enums as enum_defs
 from db.repositories.user_case_repo import UserCaseRepository
+from db.storage import delete_object, generate_presigned_get_url, upload_bytes
 from models.schemas import Image, Individual, Lesion, Mark, Measurement
 from models.user_cases import LesionCreate, UserCaseCreate, UserCaseUpdate
-from fastapi import HTTPException, status
-from sqlalchemy.ext.asyncio import AsyncSession
-from db.storage import delete_object, generate_presigned_get_url, upload_bytes
+
 
 class UserCaseService:
     def __init__(
         self,
         db: AsyncSession,
-        default_bucket: str | None=None,
+        default_bucket: str | None = None,
     ) -> None:
         self.db = db
         self.repo = UserCaseRepository(db)
         self.default_bucket = default_bucket
 
-    async def create_user_case(self, payload: UserCaseCreate) -> Individual:
-        async with self.db.begin():
-            individual = Individual(
-                publication_id=None,
-                label=payload.label,
-                sex=payload.sex,
-                age_category=payload.age_category,
-                age_text=payload.age_text,
-                site=payload.site,
-                country=payload.country,
-                chronology_text=payload.chronology_text,
-                chronology_start_year=payload.chronology_start_year,
-                chronology_end_year=payload.chronology_end_year,
-                other_trauma=payload.other_trauma,
-            )
-            for lesion_in in payload.lesions:
-                individual.lesions.append(self._build_lesion(lesion_in))
+    @asynccontextmanager
+    async def _tx(self):
+        if self.db.in_transaction():
+            async with self.db.begin_nested():
+                yield
+        else:
+            async with self.db.begin():
+                yield
 
-            await self.repo.add_individual(individual)
-            case_id = individual.id
+    def _attach_presigned_urls(self, individual: Individual, expires_in: int = 900) -> Individual:
+        for lesion in getattr(individual, "lesions", []):
+            for image in getattr(lesion, "images", []):
+                image.presigned_url = self.presigned_image_url(image, expires_in=expires_in)
+        return individual
+
+    async def create_user_case(self, payload: UserCaseCreate) -> Individual:
+        try:
+            async with self._tx():
+                individual = Individual(
+                    publication_id=None,
+                    label=payload.label,
+                    sex=payload.sex,
+                    age_category=payload.age_category,
+                    age_text=payload.age_text,
+                    site=payload.site,
+                    country=payload.country,
+                    chronology_text=payload.chronology_text,
+                    chronology_start_year=payload.chronology_start_year,
+                    chronology_end_year=payload.chronology_end_year,
+                    other_trauma=payload.other_trauma,
+                )
+                for lesion_in in payload.lesions:
+                    individual.lesions.append(self._build_lesion(lesion_in))
+
+                await self.repo.add_individual(individual)
+                case_id = individual.id
+            await self.db.commit()
+        except IntegrityError as exc:
+            await self.db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Invalid or conflicting user case data",
+            ) from exc
 
         created = await self.repo.get_user_case_by_id(case_id)
-        assert created is not None
-        return created
+        if created is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="User case not found",
+            )
+        return self._attach_presigned_urls(created)
 
     async def list_user_cases(
         self,
@@ -57,7 +84,7 @@ class UserCaseService:
         limit: int = 20,
         offset: int = 0,
     ) -> list[Individual]:
-        return await self.repo.list_user_cases(
+        cases = await self.repo.list_user_cases(
             country=country,
             bone=bone,
             timing=timing,
@@ -65,39 +92,56 @@ class UserCaseService:
             limit=limit,
             offset=offset,
         )
+        return [self._attach_presigned_urls(item) for item in cases]
 
     async def get_user_case(self, case_id: UUID) -> Individual:
         individual = await self.repo.get_user_case_by_id(case_id)
         if individual is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User case not found")
-        return individual
+        return self._attach_presigned_urls(individual)
 
     async def update_user_case(self, case_id: UUID, payload: UserCaseUpdate) -> Individual:
-        async with self.db.begin():
-            individual = await self.repo.get_user_case_by_id(case_id)
-            if individual is None:
-                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User case not found")
+        try:
+            async with self._tx():
+                individual = await self.repo.get_user_case_by_id(case_id)
+                if individual is None:
+                    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User case not found")
 
-            updates = payload.model_dump(exclude_unset=True)
-            start_yr = updates.get("chronology_start_year", individual.chronology_start_year)
-            end_yr = updates.get("chronology_end_year", individual.chronology_end_year)
-            if start_yr is not None and end_yr is not None and start_yr > end_yr:
-                raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                    detail="chronology_start_year must be <= chronology_end_year",
-                )
+                updates = payload.model_dump(exclude_unset=True)
+                start_yr = updates.get("chronology_start_year", individual.chronology_start_year)
+                end_yr = updates.get("chronology_end_year", individual.chronology_end_year)
+                if start_yr is not None and end_yr is not None and start_yr > end_yr:
+                    raise HTTPException(
+                        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                        detail="chronology_start_year must be <= chronology_end_year",
+                    )
 
-            for field, value in updates.items():
-                setattr(individual, field, value)
+                for field, value in updates.items():
+                    setattr(individual, field, value)
+            await self.db.commit()
+        except HTTPException:
+            await self.db.rollback()
+            raise
+        except IntegrityError as exc:
+            await self.db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Conflicting user case data",
+            ) from exc
 
         return await self.get_user_case(case_id)
 
     async def delete_user_case(self, case_id: UUID) -> None:
-        async with self.db.begin():
-            individual = await self.repo.get_user_case_by_id(case_id)
-            if individual is None:
-                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User case not found")
-            await self.repo.delete_individual(individual)
+        try:
+            async with self._tx():
+                individual = await self.repo.get_user_case_by_id(case_id)
+                if individual is None:
+                    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User case not found")
+                await self.repo.delete_individual(individual)
+            await self.db.commit()
+        except HTTPException:
+            await self.db.rollback()
+            raise
 
     async def upload_lesion_image(
         self,
@@ -133,7 +177,7 @@ class UserCaseService:
         )
 
         try:
-            async with self.db.begin():
+            async with self._tx():
                 image = Image(
                     lesion_id=lesion.id,
                     publication_id=None,
@@ -147,8 +191,10 @@ class UserCaseService:
                 self.db.add(image)
                 await self.db.flush()
                 await self.db.refresh(image)
-                return image
+            await self.db.commit()
+            return image
         except Exception:
+            await self.db.rollback()
             try:
                 delete_object(bucket_name=bucket, object_key=stored_key)
             except Exception:

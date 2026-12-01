@@ -214,6 +214,7 @@ class LesionRead(BaseModel):
     interpretation_text: str | None = None
     marks: list[MarkRead] = Field(default_factory=list)
     measurements: list[MeasurementRead] = Field(default_factory=list)
+    images: list[ImageRead] = Field(default_factory=list)
 
 
 # --- User Case (Individual + nested hierarchy) ---
@@ -282,3 +283,25 @@ class VocabularyOption(BaseModel):
 class VocabulariesResponse(BaseModel):
     vocabularies: dict[str, list[VocabularyOption]]
     hierarchies: dict[str, Any]
+
+class ImageUploadResponse(BaseModel):
+    id: UUID
+    lesion_id: UUID
+    publication_id: UUID | None = None
+    bucket: str
+    object_key: str
+    presigned_url: str
+
+class ImageRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    lesion_id: UUID
+    publication_id: UUID | None = None
+    label: str | None = None
+    description_text: str | None = None
+    file_path: str | None = None
+    file_name: str | None = None
+    file_type: str | None = None
+    file_size: int | None = None
+    presigned_url: str | None = None

@@ -1,18 +1,25 @@
+from contextlib import asynccontextmanager
+import re
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException, status
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from contextlib import asynccontextmanager
-from db.storage import delete_object, generate_presigned_get_url, upload_bytes
-from db.repositories.published_case_repo import PublishedCaseRepository
+
 import models.enums as enum_defs
-from models.schemas import Image, Individual, Lesion, Mark, Measurement, Publication
+from db.repositories.published_case_repo import PublishedCaseRepository
+from db.storage import delete_object, generate_presigned_get_url, list_objects, upload_bytes
 from models.published_cases import (
     LesionCreate,
     PublicationUpdate,
     PublishedCaseCreate,
     PublishedIndividualCreate,
+)
+from models.schemas import Image, Individual, Lesion, Mark, Measurement, Publication
+
+_LESION_OBJECT_RE = re.compile(
+    r"^(?P<pub_id>[0-9a-fA-F-]{36})/(?:lesions?/)?(?P<lesion_id>[0-9a-fA-F-]{36})/[^/]+$"
 )
 
 
@@ -30,6 +37,13 @@ class PublishedCaseService:
         else:
             async with self.db.begin():
                 yield
+
+    def _attach_presigned_urls(self, publication: Publication, expires_in: int = 900) -> Publication:
+        for ind in publication.individuals:
+            for lesion in ind.lesions:
+                for image in getattr(lesion, "images", []):
+                    image.presigned_url = self.presigned_image_url(image, expires_in=expires_in)
+        return publication
 
     async def create_published_case(self, payload: PublishedCaseCreate) -> Publication:
         if payload.publication.doi:
@@ -56,6 +70,9 @@ class PublishedCaseService:
                 await self.repo.add_publication(publication)
                 pub_id = publication.id
             await self.db.commit()
+        except HTTPException:
+            await self.db.rollback()
+            raise
         except IntegrityError as exc:
             await self.db.rollback()
             raise HTTPException(
@@ -64,8 +81,12 @@ class PublishedCaseService:
             ) from exc
 
         created = await self.repo.get_published_case_by_id(pub_id)
-        assert created is not None
-        return created
+        if created is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Published case not found",
+            )
+        return self._attach_presigned_urls(created)
 
     async def list_published_cases(
         self,
@@ -78,7 +99,7 @@ class PublishedCaseService:
         limit: int = 20,
         offset: int = 0,
     ) -> list[Publication]:
-        return await self.repo.list_published_cases(
+        cases = await self.repo.list_published_cases(
             year=year,
             bone=bone,
             timing=timing,
@@ -87,6 +108,7 @@ class PublishedCaseService:
             limit=limit,
             offset=offset,
         )
+        return [self._attach_presigned_urls(item) for item in cases]
 
     async def get_published_case(self, publication_id: UUID) -> Publication:
         publication = await self.repo.get_published_case_by_id(publication_id)
@@ -95,7 +117,7 @@ class PublishedCaseService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Published case not found",
             )
-        return publication
+        return self._attach_presigned_urls(publication)
 
     async def update_published_case(
         self,
@@ -104,20 +126,27 @@ class PublishedCaseService:
     ) -> Publication:
         try:
             async with self._tx():
-                publication = Publication(
-                    citation=payload.publication.citation,
-                    authors=payload.publication.authors,
-                    year=payload.publication.year,
-                    title=payload.publication.title,
-                    journal=payload.publication.journal,
-                    doi=payload.publication.doi,
-                )
-                for ind_in in payload.individuals:
-                    publication.individuals.append(self._build_individual(ind_in))
+                publication = await self.repo.get_published_case_by_id(publication_id)
+                if publication is None:
+                    raise HTTPException(
+                        status_code=status.HTTP_404_NOT_FOUND,
+                        detail="Published case not found",
+                    )
 
-                await self.repo.add_publication(publication)
-                pub_id = publication.id
+                pub_updates = payload.publication.model_dump(exclude_unset=True)
+                for field, value in pub_updates.items():
+                    setattr(publication, field, value)
+
+                if payload.individuals is not None:
+                    publication.individuals.clear()
+                    for ind_in in payload.individuals:
+                        publication.individuals.append(self._build_individual(ind_in))
+
+                await self.db.flush()
             await self.db.commit()
+        except HTTPException:
+            await self.db.rollback()
+            raise
         except IntegrityError as exc:
             await self.db.rollback()
             raise HTTPException(
@@ -125,17 +154,22 @@ class PublishedCaseService:
                 detail="Duplicate or invalid publication data",
             ) from exc
 
-        return await self.get_published_case(pub_id)
+        return await self.get_published_case(publication_id)
 
     async def delete_published_case(self, publication_id: UUID) -> None:
-        async with self._tx():
-            publication = await self.repo.get_published_case_by_id(publication_id)
-            if publication is None:
-                raise HTTPException(
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    detail="Published case not found",
-                )
-            await self.repo.delete_publication(publication)
+        try:
+            async with self._tx():
+                publication = await self.repo.get_published_case_by_id(publication_id)
+                if publication is None:
+                    raise HTTPException(
+                        status_code=status.HTTP_404_NOT_FOUND,
+                        detail="Published case not found",
+                    )
+                await self.repo.delete_publication(publication)
+            await self.db.commit()
+        except HTTPException:
+            await self.db.rollback()
+            raise
 
     async def upload_lesion_image(
         self,
@@ -189,13 +223,83 @@ class PublishedCaseService:
                 self.db.add(image)
                 await self.db.flush()
                 await self.db.refresh(image)
-                return image
+            await self.db.commit()
+            image.presigned_url = self.presigned_image_url(image)
+            return image
         except Exception:
+            await self.db.rollback()
             try:
                 delete_object(bucket_name=bucket, object_key=stored_key)
             except Exception:
                 pass
             raise
+
+    async def sync_images_from_minio(
+        self,
+        publication_id: UUID,
+        bucket_name: str | None = None,
+    ) -> dict[str, int]:
+        publication = await self.get_published_case(publication_id)
+        valid_lesion_ids = {
+            lesion.id
+            for ind in publication.individuals
+            for lesion in ind.lesions
+        }
+        bucket = bucket_name or self.default_bucket
+        if not bucket:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Bucket name is not configured",
+            )
+
+        keys = list_objects(bucket_name=bucket, prefix=f"{publication_id}/")
+        existing_stmt = select(Image.object_key).where(Image.bucket == bucket)
+        existing_res = await self.db.execute(existing_stmt)
+        existing_keys = set(existing_res.scalars().all())
+
+        added = 0
+        skipped_existing = 0
+        unmatched = 0
+
+        try:
+            async with self._tx():
+                for key in keys:
+                    if key in existing_keys:
+                        skipped_existing += 1
+                        continue
+                    match = _LESION_OBJECT_RE.match(key)
+                    if not match:
+                        unmatched += 1
+                        continue
+                    lesion_id = UUID(match.group("lesion_id"))
+                    if lesion_id not in valid_lesion_ids:
+                        unmatched += 1
+                        continue
+
+                    self.db.add(
+                        Image(
+                            lesion_id=lesion_id,
+                            publication_id=publication.id,
+                            bucket=bucket,
+                            object_key=key,
+                            file_path=key,
+                            view=enum_defs.ImageView.nr,
+                            licence=enum_defs.Licence.unknown,
+                            usable=enum_defs.ImageUsable.display_and_ml,
+                        )
+                    )
+                    existing_keys.add(key)
+                    added += 1
+            await self.db.commit()
+        except Exception:
+            await self.db.rollback()
+            raise
+
+        return {
+            "added": added,
+            "skipped_existing": skipped_existing,
+            "unmatched": unmatched,
+        }
 
     def presigned_image_url(self, image: Image, expires_in: int = 900) -> str:
         return generate_presigned_get_url(

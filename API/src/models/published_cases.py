@@ -149,6 +149,7 @@ class LesionRead(BaseModel):
     interpretation_text: str | None = None
     marks: list[MarkRead] = Field(default_factory=list)
     measurements: list[MeasurementRead] = Field(default_factory=list)
+    images: list[ImageRead] = Field(default_factory=list)
 
 
 class PublicationCreate(BaseModel):
@@ -239,3 +240,18 @@ class ImageUploadResponse(BaseModel):
     bucket: str
     object_key: str
     presigned_url: str
+    
+class ImageRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    lesion_id: UUID | None = None
+    publication_id: UUID | None = None
+    figure_ref: str | None = None
+    bucket: str
+    object_key: str
+    file_path: str | None = None
+    view: enum_defs.ImageView | None = None
+    licence: enum_defs.Licence | None = None
+    usable: enum_defs.ImageUsable | None = None
+    presigned_url: str | None = None

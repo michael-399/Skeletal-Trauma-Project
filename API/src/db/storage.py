@@ -60,6 +60,29 @@ def upload_bytes(
     return bucket, object_key
 
 
+def list_objects(
+    *,
+    prefix: str = "",
+    bucket_name: str | None = None,
+) -> list[str]:
+    bucket = bucket_name or settings.s3_bucket
+    s3 = get_s3_client()
+    paginator = s3.get_paginator("list_objects_v2")
+    keys: list[str] = []
+    try:
+        for page in paginator.paginate(Bucket=bucket, Prefix=prefix):
+            for obj in page.get("Contents", []):
+                key = obj.get("Key")
+                if key and not key.endswith("/"):
+                    keys.append(key)
+    except ClientError as exc:
+        code = exc.response.get("Error", {}).get("Code", "")
+        if code in ("404", "NoSuchBucket"):
+            return []
+        raise
+    return keys
+
+
 def generate_presigned_get_url(
     *,
     object_key: str,

@@ -1,10 +1,11 @@
 from uuid import UUID
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 import models.enums as enum_defs
-from models.schemas import Individual, Lesion, Mark, Measurement
+from models.schemas import Individual, Lesion, Mark
 
 
 class UserCaseRepository:
@@ -17,6 +18,7 @@ class UserCaseRepository:
             .selectinload(Lesion.marks)
             .selectinload(Mark.measurements),
             selectinload(Individual.lesions).selectinload(Lesion.measurements),
+            selectinload(Individual.lesions).selectinload(Lesion.images),
         ]
 
     async def add_individual(self, individual: Individual) -> Individual:
@@ -53,6 +55,7 @@ class UserCaseRepository:
                 Individual.publication_id.is_(None),
                 ~Individual.lesions.any(Lesion.record_source == enum_defs.RecordSource.published),
             )
+            .options(*self._detail_options())
             .order_by(Individual.id)
             .limit(limit)
             .offset(offset)
@@ -73,7 +76,7 @@ class UserCaseRepository:
             stmt = stmt.where(Individual.lesions.any(*lesion_filters))
 
         res = await self.db.execute(stmt)
-        return list(res.scalars().all())
+        return list(res.scalars().unique().all())
 
     async def delete_individual(self, individual: Individual) -> None:
         await self.db.delete(individual)

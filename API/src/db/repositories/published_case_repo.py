@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 import models.enums as enum_defs
-from models.schemas import Individual, Lesion, Mark, Publication
+from models.schemas import Individual, Lesion, Mark, Publication, Image
 
 
 class PublishedCaseRepository:
@@ -21,6 +21,9 @@ class PublishedCaseRepository:
             selectinload(Publication.individuals)
             .selectinload(Individual.lesions)
             .selectinload(Lesion.measurements),
+            selectinload(Publication.individuals)
+            .selectinload(Individual.lesions)
+            .selectinload(Lesion.images),
         ]
 
     async def get_by_doi(self, doi: str) -> Publication | None:
@@ -53,7 +56,13 @@ class PublishedCaseRepository:
         limit: int = 20,
         offset: int = 0,
     ) -> list[Publication]:
-        stmt = select(Publication).order_by(Publication.id).limit(limit).offset(offset)
+        stmt = (
+            select(Publication)
+            .options(*self._detail_options())
+            .order_by(Publication.id)
+            .limit(limit)
+            .offset(offset)
+        )
 
         if year is not None:
             stmt = stmt.where(Publication.year == year)
@@ -74,7 +83,7 @@ class PublishedCaseRepository:
             )
 
         res = await self.db.execute(stmt)
-        return list(res.scalars().all())
+        return list(res.scalars().unique().all())
 
     async def delete_publication(self, publication: Publication) -> None:
         await self.db.delete(publication)

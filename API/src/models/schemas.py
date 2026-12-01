@@ -73,8 +73,8 @@ class Publication(Base):
     journal: Mapped[str | None] = mapped_column(Text)
     doi: Mapped[str | None] = mapped_column(Text, unique=True)
 
-    individuals: Mapped[list[Individual]] = relationship(back_populates="publication")
-    images: Mapped[list[Image]] = relationship(back_populates="publication")
+    individuals: Mapped[list[Individual]] = relationship(back_populates="publication", cascade="all, delete-orphan", passive_deletes=True)
+    images: Mapped[list[Image]] = relationship(back_populates="publication", cascade="all, delete-orphan", passive_deletes=True)
 
 class Individual(Base):
     __tablename__ = "individual"
