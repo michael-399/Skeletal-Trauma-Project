@@ -11,8 +11,8 @@ export interface PublicationSummary {
   id: string;
   citation: string;
   authors: string;
-  year: number;
-  title: string;
+  year: number | null;
+  title: string | null;
   journal: string | null;
   doi: string;
 }
@@ -54,14 +54,13 @@ export const publicationsApi = {
     publicationId: string,
     lesionId: string,
     file: File,
-    meta?: { figure_ref?: string; view?: string; licence?: string; usable?: string }
+    meta?: { figure_ref?: string; view?: string; licence?: string }
   ) => {
     const form = new FormData();
     form.append('file', file);
     if (meta?.figure_ref) form.append('figure_ref', meta.figure_ref);
     if (meta?.view) form.append('view', meta.view);
     if (meta?.licence) form.append('licence', meta.licence);
-    if (meta?.usable) form.append('usable', meta.usable);
 
     return api.post<LesionImage>(
       `${API_V1}/published-cases/${publicationId}/lesions/${lesionId}/images`,

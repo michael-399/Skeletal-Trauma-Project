@@ -114,9 +114,9 @@ export interface Individual {
 export interface PublicationResponse {
   id: string;
   citation: string;
-  authors: string;
-  year: number;
-  title: string;
+  authors: string | null;
+  year: number | null;
+  title: string | null;
   journal: string | null;
   doi: string;
   individuals: Individual[];

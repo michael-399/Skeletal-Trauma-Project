@@ -64,13 +64,11 @@ export const PublicationCatalog: React.FC<PublicationCatalogProps> = ({
     const q = query.trim().toLowerCase();
     return entries.filter(({ individual, lesion }) => {
       const matchesTiming = timingFilter === 'all' || lesion.timing === timingFilter;
+      // The API returns null for fields the curator has not filled in.
       const matchesQuery =
         !q ||
-        lesion.bone.toLowerCase().includes(q) ||
-        lesion.case_ref.toLowerCase().includes(q) ||
-        individual.label.toLowerCase().includes(q) ||
-        lesion.trauma_category.toLowerCase().includes(q) ||
-        lesion.lesion_pattern.toLowerCase().includes(q);
+        [lesion.bone, lesion.case_ref, individual.label, lesion.trauma_category, lesion.lesion_pattern]
+          .some((value) => (value ?? '').toLowerCase().includes(q));
       return matchesTiming && matchesQuery;
     });
   }, [entries, query, timingFilter]);
@@ -136,10 +134,10 @@ export const PublicationCatalog: React.FC<PublicationCatalogProps> = ({
       <div className="catalog__toolbar">
         <div>
           <h1 className="catalog__title">
-            {data.title} ({data.year})
+            {data.title ?? data.citation} ({data.year ?? 'n.d.'})
           </h1>
           <p className="catalog__meta">
-            {data.authors} • {filtered.length} of {entries.length} items
+            {data.authors ?? 'Authors not reported'} • {filtered.length} of {entries.length} items
           </p>
         </div>
 
@@ -167,7 +165,7 @@ export const PublicationCatalog: React.FC<PublicationCatalogProps> = ({
       <div className="catalog__grid">
         {filtered.map((entry) => {
           const { individual, lesion } = entry;
-          const refCode = lesion.case_ref.split('—')[0].trim();
+          const refCode = (lesion.case_ref ?? '').split('—')[0].trim();
           const coverUrl =
             lesion.images
               .map(resolveImageUrl)
@@ -196,7 +194,7 @@ export const PublicationCatalog: React.FC<PublicationCatalogProps> = ({
                 )}
 
                 <span className={`tile__badge tile__badge--${lesion.timing}`}>
-                  {lesion.timing.slice(0, 4)}.
+                  {(lesion.timing ?? 'NR').slice(0, 4)}.
                 </span>
 
                 {lesion.images.length > 1 && (

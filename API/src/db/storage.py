@@ -8,10 +8,10 @@ from botocore.exceptions import ClientError
 from db.config import settings
 
 
-def get_s3_client():
+def get_s3_client(endpoint_url: str | None = None):
     return boto3.client(
         "s3",
-        endpoint_url=settings.s3_endpoint_url,
+        endpoint_url=endpoint_url or settings.s3_endpoint_url,
         aws_access_key_id=settings.s3_access_key,
         aws_secret_access_key=settings.s3_secret_key,
         region_name=settings.s3_region,
@@ -90,7 +90,7 @@ def generate_presigned_get_url(
     expires_in: int = 900,
 ) -> str:
     bucket = bucket_name or settings.s3_bucket
-    s3 = get_s3_client()
+    s3 = get_s3_client(settings.s3_public_endpoint_url)
     return s3.generate_presigned_url(
         "get_object",
         Params={"Bucket": bucket, "Key": object_key},

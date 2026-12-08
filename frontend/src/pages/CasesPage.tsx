@@ -3,8 +3,6 @@ import { publicationsApi, type PublicationSummary } from '../api/publications';
 import { PublicationCatalog } from '../components/PublicationCatalog';
 import type { PublicationResponse } from '../types/publication';
 
-const PREFERRED_PUBLICATION_ID = '8d84a2f5-02e8-420a-8495-cfdadb753426';
-
 export const CasesPage: React.FC = () => {
   const [publications, setPublications] = useState<PublicationSummary[]>([]);
   const [selectedPubId, setSelectedPubId] = useState<string | null>(null);
@@ -19,9 +17,7 @@ export const CasesPage: React.FC = () => {
       const list = await publicationsApi.list(20, 0);
       setPublications(list);
 
-      const hasPreferred = list.some((p) => p.id === PREFERRED_PUBLICATION_ID);
-      const idToLoad =
-        targetId ?? (hasPreferred ? PREFERRED_PUBLICATION_ID : list[0]?.id ?? null);
+      const idToLoad = targetId ?? list[0]?.id ?? null;
 
       if (!idToLoad) {
         setPublication(null);
@@ -71,7 +67,7 @@ export const CasesPage: React.FC = () => {
           >
             {publications.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.title} ({p.year})
+                {p.title ?? p.citation} ({p.year ?? 'n.d.'})
               </option>
             ))}
           </select>
