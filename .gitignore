@@ -12,3 +12,5 @@ API/published_case_post_payloads.json
 Foto
 json.py
 drive-download-*/
+seed_data/*
+!seed_data/overrides.json

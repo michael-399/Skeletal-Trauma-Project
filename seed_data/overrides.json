@@ -1,0 +1,44 @@
+{
+  "image_defaults": {
+    "licence": "unknown",
+    "usable": "display_and_ml"
+  },
+  "publications": {
+    "10.1007/s12520-024-02005-5": {
+      "year": 2024,
+      "title": "Skeletal trauma in an Iron age context: new insight into the Etruscan population from Spina (Ferrara, Italy)",
+      "journal": "Archaeological and Anthropological Sciences 16:95"
+    },
+    "Skeletal Indicators of Intentional Violence and Injuries in Late Antique and Medieval Populations from Croatia. Collegium Antropologicum 43 2019 2:127-140": {
+      "year": 2019,
+      "title": "Skeletal Indicators of Intentional Violence and Injuries in Late Antique and Medieval Populations from Croatia",
+      "journal": "Collegium Antropologicum 43(2):127-140"
+    },
+    "10.1007/s12024-019-00118-1": {
+      "year": 2019,
+      "title": "Differentiation between perimortem trauma and heat-induced damage: the use of perimortem traits on burnt long bones",
+      "journal": "Forensic Science, Medicine and Pathology 15:453-457"
+    },
+    "Human remains from Qareh Tepe Iran 2017-2018. Bioarchaeology of the Near East 13:126-135 2019.": {
+      "year": 2019,
+      "title": "Human remains from Qareh Tepe, Iran, 2017-2018",
+      "journal": "Bioarchaeology of the Near East 13:126-135"
+    }
+  },
+  "images": {
+    "T001": {"has_annotations": "no", "view": "overview"},
+    "T002": {"has_annotations": "yes", "view": "overview"},
+    "T003": {"has_annotations": "no", "view": "overview"},
+    "T004": {"has_annotations": "yes", "view": "overview"},
+    "T005": {"has_annotations": "yes", "view": "overview"},
+    "T006": {"has_annotations": "yes", "view": "overview"},
+    "T007": {"has_annotations": "no", "view": "detail"},
+    "T008": {"has_annotations": "yes", "view": "detail"},
+    "T009": {"has_annotations": "yes", "view": "overview"},
+    "T010A": {"has_annotations": "no", "view": "detail"},
+    "T010B": {"has_annotations": "yes", "view": "detail"},
+    "T010C": {"has_annotations": "yes", "view": "detail"},
+    "T010D": {"has_annotations": "yes", "view": "detail"},
+    "T011": {"has_annotations": "no", "view": "detail"}
+  }
+}

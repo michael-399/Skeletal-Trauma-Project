@@ -203,10 +203,10 @@ export const PublicationCatalog: React.FC<PublicationCatalogProps> = ({
               </div>
 
               <span className="tile__label">
-                {lesion.bone} • {individual.label}
+                {lesion.bone ?? 'Bone NR'} • {individual.label}
               </span>
               <span className="tile__sub">
-                {refCode} • {lesion.timing}
+                {refCode} • {lesion.timing ?? 'NR'}
               </span>
             </button>
           );
@@ -384,7 +384,15 @@ export const PublicationCatalog: React.FC<PublicationCatalogProps> = ({
                     {Object.entries(selected.lesion)
                       .filter(
                         ([k]) =>
-                          !['id', 'individual_id', 'marks', 'measurements', 'images'].includes(k)
+                          ![
+                            'id',
+                            'individual_id',
+                            'marks',
+                            'measurements',
+                            'observations',
+                            'field_sources',
+                            'images',
+                          ].includes(k)
                       )
                       .map(([k, v]) => (
                         <div key={k}>
@@ -445,6 +453,41 @@ export const PublicationCatalog: React.FC<PublicationCatalogProps> = ({
                     </div>
                   </div>
                 </div>
+
+                <div>
+                  <h3 className="modal__heading">
+                    Observations ({selected.lesion.observations.length})
+                  </h3>
+                  <dl className="fields-grid modal__section-box">
+                    {selected.lesion.observations.map((o) => (
+                      <div key={o.id}>
+                        <dt>{o.feature}</dt>
+                        <dd>
+                          {o.status}
+                          {o.certainty && o.certainty !== 'certain' ? ` (${o.certainty})` : ''}
+                          {o.note && <div className="catalog__meta">{o.note}</div>}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+
+                <details>
+                  <summary className="modal__heading">
+                    Field sources ({selected.lesion.field_sources.length})
+                  </summary>
+                  <dl className="fields-grid modal__section-box">
+                    {selected.lesion.field_sources.map((s) => (
+                      <div key={s.id}>
+                        <dt>{s.field}</dt>
+                        <dd>
+                          {s.basis ?? 'NR'}
+                          {s.basis_text && <div className="catalog__meta">{s.basis_text}</div>}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </details>
               </div>
 
               <div className="modal__footer">
