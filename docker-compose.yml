@@ -42,12 +42,13 @@ services:
   api:
     build: ./API
     ports:
-    - "${API_PORT:-5000}:5000"
+    - "${API_PORT:-8000}:5000"
     env_file:
       - .env
     environment:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-bone_user}:${POSTGRES_PASSWORD:-bone_password}@db:5432/${POSTGRES_DB:-bone_injuries}
       S3_ENDPOINT_URL: http://minio:9000
+      S3_PUBLIC_ENDPOINT_URL: http://localhost:${MINIO_API_PORT:-9000}
       S3_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
       S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin}
       S3_BUCKET: ${MINIO_BUCKET:-bone-photos}

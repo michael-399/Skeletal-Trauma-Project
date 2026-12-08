@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import models.enums as enum_defs
@@ -78,8 +78,8 @@ async def upload_lesion_image(
     case_id: UUID,
     lesion_id: UUID,
     file: UploadFile = File(...),
-    view: enum_defs.ImageView = enum_defs.ImageView.nr,
-    licence: enum_defs.Licence = enum_defs.Licence.unknown,
+    view: enum_defs.ImageView = Form(enum_defs.ImageView.nr),
+    licence: enum_defs.Licence = Form(enum_defs.Licence.unknown),
     service: UserCaseService = Depends(get_user_case_service),
 ) -> dict:
     content = await file.read()
