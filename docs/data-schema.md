@@ -229,7 +229,7 @@ Where a value came from. Optional: only fields whose source matters get a row. T
 |---|---|---|
 | id | id | |
 | lesion_id | ref | |
-| field | text | A field name from 4.2–4.5 (e.g. `timing`, `age_text`), `measurement:<quantity>` or `observation:<feature>` |
+| field | text | A field name from 4.2–4.5 (e.g. `timing`, `individual.age_text`), `measurement:<quantity>`, `observation:<feature>`, `mark <label>: <field>`, or `template: <column>` for template columns with no schema field |
 | basis | vocab `basis` | |
 | basis_text | text | e.g. `Article pp. 6–7`, `Figure 4C`, `not assessable from a single oblique photograph` |
 
