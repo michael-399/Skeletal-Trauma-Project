@@ -24,6 +24,14 @@ class PublishedCaseRepository:
             selectinload(Publication.individuals)
             .selectinload(Individual.lesions)
             .selectinload(Lesion.images),
+            selectinload(Publication.individuals)
+            .selectinload(Individual.lesions)
+            .selectinload(Lesion.marks)
+            .selectinload(Mark.observations),
+            selectinload(Publication.individuals)
+            .selectinload(Individual.lesions).selectinload(Lesion.observations),
+            selectinload(Publication.individuals)
+            .selectinload(Individual.lesions).selectinload(Lesion.field_sources),
         ]
 
     async def get_by_doi(self, doi: str) -> Publication | None:

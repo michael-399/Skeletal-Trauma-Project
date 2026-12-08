@@ -8,7 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 import models.enums as enum_defs
 from db.repositories.user_case_repo import UserCaseRepository
 from db.storage import delete_object, generate_presigned_get_url, upload_bytes
-from models.schemas import Image, Individual, Lesion, Mark, Measurement
+from services.lesion_builder import build_lesion
+from models.schemas import Image, Individual, Lesion
 from models.user_cases import LesionCreate, UserCaseCreate, UserCaseUpdate
 
 
@@ -209,72 +210,4 @@ class UserCaseService:
         )
 
     def _build_lesion(self, payload: LesionCreate) -> Lesion:
-        lesion = Lesion(
-            record_source=enum_defs.RecordSource.user_case,
-            case_ref=payload.case_ref,
-            bone=payload.bone,
-            side=payload.side,
-            portion=payload.portion,
-            aspects=payload.aspects,
-            joint_involvement=payload.joint_involvement,
-            location_text=payload.location_text,
-            examination_methods=payload.examination_methods,
-            preservation_text=payload.preservation_text,
-            lesion_pattern=payload.lesion_pattern,
-            mark_count=payload.mark_count,
-            mark_count_status=payload.mark_count_status,
-            fragmentation=payload.fragmentation,
-            deformation=payload.deformation,
-            morphology_text=payload.morphology_text,
-            timing=payload.timing,
-            healing_present=payload.healing_present,
-            healing_stage=payload.healing_stage,
-            timing_features=payload.timing_features,
-            complications_text=payload.complications_text,
-            trauma_category=payload.trauma_category,
-            trauma_subtype=payload.trauma_subtype,
-            differential=payload.differential,
-            instrument_text=payload.instrument_text,
-            dynamics_text=payload.dynamics_text,
-            vascular_involvement_text=payload.vascular_involvement_text,
-            cause_of_death=payload.cause_of_death,
-            sequence_text=payload.sequence_text,
-            interpretation_by=payload.interpretation_by,
-            interpretation_text=payload.interpretation_text,
-        )
-
-        for m_in in payload.marks:
-            mark = Mark(
-                label=m_in.label,
-                orientation_text=m_in.orientation_text,
-                cross_section=m_in.cross_section,
-                floor_text=m_in.floor_text,
-                margins=m_in.margins,
-                flaking=m_in.flaking,
-                description_text=m_in.description_text,
-            )
-            for meas_in in m_in.measurements:
-                mark.measurements.append(
-                    Measurement(
-                        lesion=lesion,
-                        quantity=meas_in.quantity,
-                        value=meas_in.value,
-                        unit=meas_in.unit,
-                        status=meas_in.status,
-                        note=meas_in.note,
-                    )
-                )
-            lesion.marks.append(mark)
-
-        for meas_in in payload.measurements:
-            lesion.measurements.append(
-                Measurement(
-                    quantity=meas_in.quantity,
-                    value=meas_in.value,
-                    unit=meas_in.unit,
-                    status=meas_in.status,
-                    note=meas_in.note,
-                )
-            )
-
-        return lesion
+        return build_lesion(payload, enum_defs.RecordSource.user_case, None)
