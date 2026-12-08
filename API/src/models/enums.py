@@ -9,6 +9,7 @@ class Sex(str, Enum):
     indeterminate = "indeterminate"
     nr = "NR"
     na = "NA"
+    ne = "NE"
 
 
 class AgeCategory(str, Enum):
@@ -22,6 +23,7 @@ class AgeCategory(str, Enum):
     adult_unspecified = "adult (unspecified)"
     nr = "NR"
     na = "NA"
+    ne = "NE"
 
 
 class Bone(str, Enum):
@@ -60,6 +62,7 @@ class Bone(str, Enum):
     foot_phalanx = "foot phalanx"
     nr = "NR"
     na = "NA"
+    ne = "NE"
 
 
 class Side(str, Enum):
@@ -69,6 +72,7 @@ class Side(str, Enum):
     bilateral = "bilateral"
     nr = "NR"
     na = "NA"
+    ne = "NE"
 
 
 class Portion(str, Enum):
@@ -82,6 +86,7 @@ class Portion(str, Enum):
     distal_epiphysis = "distal epiphysis"
     nr = "NR"
     na = "NA"
+    ne = "NE"
 
 
 class Aspect(str, Enum):
@@ -99,6 +104,7 @@ class Aspect(str, Enum):
     external = "external"
     nr = "NR"
     na = "NA"
+    ne = "NE"
 
 
 class ExaminationMethod(str, Enum):
@@ -112,6 +118,7 @@ class ExaminationMethod(str, Enum):
     histology = "histology"
     nr = "NR"
     na = "NA"
+    ne = "NE"
 
 
 class LesionPattern(str, Enum):
@@ -129,6 +136,7 @@ class LesionPattern(str, Enum):
     other = "other"
     nr = "NR"
     na = "NA"
+    ne = "NE"
 
 
 class CrossSection(str, Enum):
@@ -139,6 +147,7 @@ class CrossSection(str, Enum):
     irregular = "irregular"
     nr = "NR"
     na = "NA"
+    ne = "NE"
 
 
 class Margin(str, Enum):
@@ -150,6 +159,7 @@ class Margin(str, Enum):
     polished = "polished"
     nr = "NR"
     na = "NA"
+    ne = "NE"
 
 
 class Timing(str, Enum):
@@ -159,6 +169,7 @@ class Timing(str, Enum):
     uncertain = "uncertain"
     nr = "NR"
     na = "NA"
+    ne = "NE"
 
 
 # Healing stages after Sciano et al. (2020)
@@ -171,30 +182,122 @@ class HealingStage(str, Enum):
     remodelling_5 = "5 remodelling"
     nr = "NR"
     na = "NA"
+    ne = "NE"
 
 
-class TimingFeature(str, Enum):
-    # perimortem
+class Feature(str, Enum):
+    """Features scored in the observation table, grouped as in docs/data-schema.md."""
+
+    # timing evidence, perimortem
     irregular_edges = "irregular edges"
-    hinging_fragments = "hinging fragments"
     cortical_flakes_along_margins = "cortical flakes along margins"
     smoothed_margins = "smoothed margins"
     radiating_fractures = "radiating fractures"
     concentric_fractures = "concentric fractures"
     staining_preserved_along_margins = "staining preserved along margins"
-    plastic_deformation = "plastic deformation"
-    # postmortem
+    # timing evidence, postmortem
     lighter_coloured_margins = "lighter-coloured margins"
     regular_fragments = "regular fragments"
     gnawing_carnivore_punctures = "gnawing / carnivore punctures"
     other_taphonomic_evidence = "other taphonomic evidence"
-    # antemortem
+    # timing evidence, antemortem
     periosteal_reaction = "periosteal reaction"
-    callus = "callus"
     rounded_remodelled_margins = "rounded/remodelled margins"
-    bridging = "bridging"
+    # healing
+    periosteal_callus = "periosteal callus"
+    endosteal_callus = "endosteal callus"
+    cortical_bridging = "cortical bridging"
+    margin_resorption = "margin resorption"
+    cortical_cavity_healing = "cortical cavity healing"
+    cortical_continuity_restored = "cortical continuity restored"
+    remodelling = "remodelling"
+    medullary_canal_reorganisation = "medullary canal reorganisation"
+    medullary_canal_obliteration = "medullary canal obliteration"
+    sclerosis = "sclerosis"
+    malunion = "malunion"
+    non_union = "non-union"
+    pseudoarthrosis = "pseudoarthrosis"
+    secondary_infection = "secondary infection"
+    # morphology
+    visible_cut_marks = "visible cut marks"
+    visible_fracture_line = "visible fracture line"
+    associated_fracture_lines = "associated fracture lines"
+    impaction = "impaction"
+    crushing = "crushing"
+    hinging = "hinging"
+    peeling = "peeling"
+    segmental_fracture = "segmental fracture"
+    colour_differences = "colour differences"
+    # injury type
+    puncture = "puncture"
+    chop = "chop"
+    cut = "cut"
+    stab_and_cut = "stab-and-cut"
+    patterned_blunt_force = "patterned blunt-force"
+    spider_web_blunt_force = "spider-web blunt-force"
+    projectile = "projectile"
+
+
+class ObservationStatus(str, Enum):
+    present = "present"
+    absent = "absent"
     nr = "NR"
     na = "NA"
+    ne = "NE"
+
+
+class Certainty(str, Enum):
+    certain = "certain"
+    probable = "probable"
+    possible = "possible"
+
+
+class RecordBasis(str, Enum):
+    source_text = "source text"
+    source_figure = "source figure"
+    supplementary_material = "supplementary material"
+    direct_examination = "direct examination"
+    user_photograph = "user photograph"
+    nr = "NR"
+    na = "NA"
+    ne = "NE"
+
+
+class FractureCompleteness(str, Enum):
+    complete = "complete"
+    incomplete = "incomplete"
+    nr = "NR"
+    na = "NA"
+    ne = "NE"
+
+
+class FractureConfiguration(str, Enum):
+    transverse = "transverse"
+    oblique = "oblique"
+    spiral = "spiral"
+    longitudinal = "longitudinal"
+    butterfly = "butterfly"
+    nr = "NR"
+    na = "NA"
+    ne = "NE"
+
+
+class FractureMechanism(str, Enum):
+    compression = "compression"
+    avulsion = "avulsion"
+    depression = "depression"
+    nr = "NR"
+    na = "NA"
+    ne = "NE"
+
+
+class Basis(str, Enum):
+    source_text = "source text"
+    source_figure = "source figure"
+    source_table = "source table"
+    supplementary_material = "supplementary material"
+    curator_assessment = "curator assessment"
+    derived = "derived"
 
 
 class TraumaCategory(str, Enum):
@@ -202,29 +305,40 @@ class TraumaCategory(str, Enum):
     sharp_force = "sharp force"
     sharp_blunt = "sharp-blunt"
     projectile = "projectile"
+    stress_fracture = "stress fracture"
     not_trauma = "not trauma"
     uncertain = "uncertain"
     nr = "NR"
     na = "NA"
+    ne = "NE"
 
 
 class TraumaSubtype(str, Enum):
     # sharp force
     cut_incised = "cut (incised)"
     stab_puncture = "stab/puncture"
+    stab_and_cut = "stab-and-cut"
     saw = "saw"
     # sharp-blunt
     chop = "chop"
     # blunt force
     depressed_fracture = "depressed fracture"
+    patterned_depressed_fracture = "patterned depressed fracture"
+    spider_web_fracture = "spider-web fracture"
     linear_fracture = "linear fracture"
     comminuted_fracture = "comminuted fracture"
-    other = "other"
+    butterfly_fracture = "butterfly fracture"
+    parry_fracture = "parry fracture"
     # projectile
     gunshot = "gunshot"
     arrowhead = "arrowhead"
+    # stress fracture
+    spondylolysis = "spondylolysis"
+    # any category
+    other = "other"
     nr = "NR"
     na = "NA"
+    ne = "NE"
 
 
 class Differential(str, Enum):
@@ -238,6 +352,7 @@ class Differential(str, Enum):
     bone_disease = "bone disease"
     nr = "NR"
     na = "NA"
+    ne = "NE"
 
 
 class Quantity(str, Enum):
@@ -247,14 +362,25 @@ class Quantity(str, Enum):
     diameter = "diameter"
     area = "area"
     fracture_line_extent = "fracture line extent"
+    longitudinal_extent = "longitudinal extent"
     callus_length = "callus length"
     callus_width = "callus width"
+    normal_diameter = "normal diameter"
+    diameter_at_callus = "diameter at callus"
+    shortening = "shortening"
     displacement = "displacement"
     angulation = "angulation"
     rotation = "rotation"
     distance_from_landmark = "distance from landmark"
+    total_bone_length = "total bone length"
+    lesion_position = "lesion position"
+    lesion_position_percent = "lesion position (% of bone length)"
+    circumference_involved = "circumference involved"
+    volume = "volume"
+    fragment_count = "fragment count"
     nr = "NR"
     na = "NA"
+    ne = "NE"
 
 
 class ImageView(str, Enum):
@@ -263,9 +389,11 @@ class ImageView(str, Enum):
     cross_section = "cross-section"
     radiograph = "radiograph"
     ct_slice = "CT slice"
+    render_3d = "3D render"
     micrograph = "micrograph"
     nr = "NR"
     na = "NA"
+    ne = "NE"
 
 
 class Licence(str, Enum):
@@ -277,12 +405,15 @@ class Licence(str, Enum):
     unknown = "unknown"
     nr = "NR"
     na = "NA"
+    ne = "NE"
 
 
 class YesNoNR(str, Enum):
     yes = "yes"
     no = "no"
     nr = "NR"
+    na = "NA"
+    ne = "NE"
 
 
 class YesNo(str, Enum):
@@ -301,6 +432,8 @@ class CauseOfDeath(str, Enum):
     no = "no"
     uncertain = "uncertain"
     nr = "NR"
+    na = "NA"
+    ne = "NE"
 
 
 class InterpretationBy(str, Enum):
@@ -313,12 +446,16 @@ class MeasurementUnit(str, Enum):
     mm = "mm"
     deg = "deg"
     mm2 = "mm2"
+    mm3 = "mm3"
+    percent = "percent"
+    count = "count"
 
 
 class MeasurementStatus(str, Enum):
     reported = "reported"
     nr = "NR"
     na = "NA"
+    ne = "NE"
 
 
 class ImageUsable(str, Enum):

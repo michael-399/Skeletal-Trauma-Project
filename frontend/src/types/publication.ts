@@ -11,6 +11,24 @@ export interface Measurement {
   note: string | null;
 }
 
+export interface Observation {
+  id: string;
+  lesion_id: string;
+  mark_id: string | null;
+  feature: string;
+  status: 'present' | 'absent' | 'NR' | 'NA' | 'NE';
+  certainty: string | null;
+  note: string | null;
+}
+
+export interface FieldSource {
+  id: string;
+  lesion_id: string;
+  field: string;
+  basis: string | null;
+  basis_text: string | null;
+}
+
 export interface Mark {
   id: string;
   lesion_id: string;
@@ -21,7 +39,10 @@ export interface Mark {
   margins: string[] | null;
   flaking: string | null;
   description_text: string | null;
+  production_order: number | null;
+  relationship_text: string | null;
   measurements: Measurement[];
+  observations: Observation[];
 }
 
 export interface Lesion {
@@ -30,6 +51,7 @@ export interface Lesion {
   record_source: string;
   case_ref: string;
   bone: string;
+  element_text: string | null;
   side: string;
   portion: string;
   aspects: string[];
@@ -37,19 +59,26 @@ export interface Lesion {
   location_text: string;
   examination_methods: string[];
   preservation_text: string;
+  record_basis: string[] | null;
   lesion_pattern: string;
   mark_count: number | null;
   mark_count_status: string;
+  event_count: number | null;
+  event_count_status: string;
   fragmentation: string;
   deformation: string;
+  fracture_completeness: string | null;
+  fracture_configuration: string[] | null;
+  fracture_mechanism: string | null;
   morphology_text: string;
   timing: string;
+  timing_certainty: string | null;
   healing_present: string;
   healing_stage: string;
-  timing_features: string[] | null;
   complications_text: string;
   trauma_category: string;
   trauma_subtype: string;
+  classification_certainty: string | null;
   differential: string[] | null;
   instrument_text: string;
   dynamics_text: string;
@@ -58,9 +87,12 @@ export interface Lesion {
   sequence_text: string;
   interpretation_by: string;
   interpretation_text: string;
+  alternative_diagnosis_text: string | null;
   marks: Mark[];
   measurements: Measurement[];
+  observations: Observation[];
   images: LesionImage[];
+  field_sources: FieldSource[];
 }
 
 export interface Individual {

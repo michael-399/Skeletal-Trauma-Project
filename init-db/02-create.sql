@@ -7,7 +7,8 @@ CREATE TYPE sex_enum AS ENUM (
     'probable female',
     'indeterminate',
     'NR',
-    'NA'
+    'NA',
+    'NE'
 );
 
 CREATE TYPE age_category_enum AS ENUM (
@@ -20,7 +21,8 @@ CREATE TYPE age_category_enum AS ENUM (
     'old adult',
     'adult (unspecified)',
     'NR',
-    'NA'
+    'NA',
+    'NE'
 );
 
 CREATE TYPE bone_enum AS ENUM (
@@ -58,7 +60,8 @@ CREATE TYPE bone_enum AS ENUM (
     'metatarsal',
     'foot phalanx',
     'NR',
-    'NA'
+    'NA',
+    'NE'
 );
 
 CREATE TYPE side_enum AS ENUM (
@@ -67,7 +70,8 @@ CREATE TYPE side_enum AS ENUM (
     'midline',
     'bilateral',
     'NR',
-    'NA'
+    'NA',
+    'NE'
 );
 
 CREATE TYPE portion_enum AS ENUM (
@@ -80,7 +84,8 @@ CREATE TYPE portion_enum AS ENUM (
     'distal metaphysis',
     'distal epiphysis',
     'NR',
-    'NA'
+    'NA',
+    'NE'
 );
 
 CREATE TYPE aspect_enum AS ENUM (
@@ -97,7 +102,8 @@ CREATE TYPE aspect_enum AS ENUM (
     'internal',
     'external',
     'NR',
-    'NA'
+    'NA',
+    'NE'
 );
 
 -- 3. Examination & Lesion Morphology
@@ -111,7 +117,8 @@ CREATE TYPE examination_method_enum AS ENUM (
     'micro-CT',
     'histology',
     'NR',
-    'NA'
+    'NA',
+    'NE'
 );
 
 CREATE TYPE lesion_pattern_enum AS ENUM (
@@ -128,7 +135,8 @@ CREATE TYPE lesion_pattern_enum AS ENUM (
     'perforation',
     'other',
     'NR',
-    'NA'
+    'NA',
+    'NE'
 );
 
 CREATE TYPE cross_section_enum AS ENUM (
@@ -138,7 +146,8 @@ CREATE TYPE cross_section_enum AS ENUM (
     'W-shaped',
     'irregular',
     'NR',
-    'NA'
+    'NA',
+    'NE'
 );
 
 CREATE TYPE margin_enum AS ENUM (
@@ -149,18 +158,19 @@ CREATE TYPE margin_enum AS ENUM (
     'bevelled',
     'polished',
     'NR',
-    'NA'
+    'NA',
+    'NE'
 );
 
 -- 4. Timing, Healing & Differential Diagnosis
 CREATE TYPE timing_enum AS ENUM (
     'antemortem',
     'perimortem',
-    'probably perimortem'
     'postmortem',
     'uncertain',
     'NR',
-    'NA'
+    'NA',
+    'NE'
 );
 
 -- Healing stages after Scianò et al. (2020)
@@ -172,31 +182,106 @@ CREATE TYPE healing_stage_enum AS ENUM (
     '4 hard callus',
     '5 remodelling',
     'NR',
-    'NA'
+    'NA',
+    'NE'
 );
 
-CREATE TYPE timing_feature_enum AS ENUM (
-    -- perimortem
+-- Features scored in the observation table (one row per feature, with a status)
+CREATE TYPE feature_enum AS ENUM (
+    -- timing evidence, perimortem
     'irregular edges',
-    'hinging fragments',
     'cortical flakes along margins',
     'smoothed margins',
     'radiating fractures',
     'concentric fractures',
     'staining preserved along margins',
-    'plastic deformation',
-    -- postmortem
+    -- timing evidence, postmortem
     'lighter-coloured margins',
     'regular fragments',
     'gnawing / carnivore punctures',
     'other taphonomic evidence',
-    -- antemortem
+    -- timing evidence, antemortem
     'periosteal reaction',
-    'callus',
     'rounded/remodelled margins',
-    'bridging',
+    -- healing
+    'periosteal callus',
+    'endosteal callus',
+    'cortical bridging',
+    'margin resorption',
+    'cortical cavity healing',
+    'cortical continuity restored',
+    'remodelling',
+    'medullary canal reorganisation',
+    'medullary canal obliteration',
+    'sclerosis',
+    'malunion',
+    'non-union',
+    'pseudoarthrosis',
+    'secondary infection',
+    -- morphology
+    'visible cut marks',
+    'visible fracture line',
+    'associated fracture lines',
+    'impaction',
+    'crushing',
+    'hinging',
+    'peeling',
+    'segmental fracture',
+    'colour differences',
+    -- injury type
+    'puncture',
+    'chop',
+    'cut',
+    'stab-and-cut',
+    'patterned blunt-force',
+    'spider-web blunt-force',
+    'projectile'
+);
+
+CREATE TYPE observation_status_enum AS ENUM ('present', 'absent', 'NR', 'NA', 'NE');
+
+CREATE TYPE certainty_enum AS ENUM ('certain', 'probable', 'possible');
+
+CREATE TYPE record_basis_enum AS ENUM (
+    'source text',
+    'source figure',
+    'supplementary material',
+    'direct examination',
+    'user photograph',
     'NR',
-    'NA'
+    'NA',
+    'NE'
+);
+
+CREATE TYPE fracture_completeness_enum AS ENUM ('complete', 'incomplete', 'NR', 'NA', 'NE');
+
+CREATE TYPE fracture_configuration_enum AS ENUM (
+    'transverse',
+    'oblique',
+    'spiral',
+    'longitudinal',
+    'butterfly',
+    'NR',
+    'NA',
+    'NE'
+);
+
+CREATE TYPE fracture_mechanism_enum AS ENUM (
+    'compression',
+    'avulsion',
+    'depression',
+    'NR',
+    'NA',
+    'NE'
+);
+
+CREATE TYPE basis_enum AS ENUM (
+    'source text',
+    'source figure',
+    'source table',
+    'supplementary material',
+    'curator assessment',
+    'derived'
 );
 
 CREATE TYPE trauma_category_enum AS ENUM (
@@ -204,30 +289,40 @@ CREATE TYPE trauma_category_enum AS ENUM (
     'sharp force',
     'sharp-blunt',
     'projectile',
+    'stress fracture',
     'not trauma',
     'uncertain',
-    'stress fracture',
     'NR',
-    'NA'
+    'NA',
+    'NE'
 );
 
 CREATE TYPE trauma_subtype_enum AS ENUM (
     -- sharp force
     'cut (incised)',
     'stab/puncture',
+    'stab-and-cut',
     'saw',
     -- sharp-blunt
     'chop',
     -- blunt force
     'depressed fracture',
+    'patterned depressed fracture',
+    'spider-web fracture',
     'linear fracture',
     'comminuted fracture',
-    'other',
+    'butterfly fracture',
+    'parry fracture',
     -- projectile
     'gunshot',
     'arrowhead',
+    -- stress fracture
+    'spondylolysis',
+    -- any category
+    'other',
     'NR',
-    'NA'
+    'NA',
+    'NE'
 );
 
 CREATE TYPE differential_enum AS ENUM (
@@ -240,7 +335,8 @@ CREATE TYPE differential_enum AS ENUM (
     'anatomical variation',
     'bone disease',
     'NR',
-    'NA'
+    'NA',
+    'NE'
 );
 
 -- 5. Measurements, Media & Licensing
@@ -251,14 +347,25 @@ CREATE TYPE quantity_enum AS ENUM (
     'diameter',
     'area',
     'fracture line extent',
+    'longitudinal extent',
     'callus length',
     'callus width',
+    'normal diameter',
+    'diameter at callus',
+    'shortening',
     'displacement',
     'angulation',
     'rotation',
     'distance from landmark',
+    'total bone length',
+    'lesion position',
+    'lesion position (% of bone length)',
+    'circumference involved',
+    'volume',
+    'fragment count',
     'NR',
-    'NA'
+    'NA',
+    'NE'
 );
 
 CREATE TYPE image_view_enum AS ENUM (
@@ -267,9 +374,11 @@ CREATE TYPE image_view_enum AS ENUM (
     'cross-section',
     'radiograph',
     'CT slice',
+    '3D render',
     'micrograph',
     'NR',
-    'NA'
+    'NA',
+    'NE'
 );
 
 CREATE TYPE licence_enum AS ENUM (
@@ -280,16 +389,17 @@ CREATE TYPE licence_enum AS ENUM (
     'all rights reserved',
     'unknown',
     'NR',
-    'NA'
+    'NA',
+    'NE'
 );
 
-CREATE TYPE yes_no_nr_enum AS ENUM ('yes', 'no', 'NR');
+CREATE TYPE yes_no_nr_enum AS ENUM ('yes', 'no', 'NR', 'NA', 'NE');
 CREATE TYPE yes_no_enum AS ENUM ('yes', 'no');
 CREATE TYPE record_source_enum AS ENUM ('published', 'user_case');
-CREATE TYPE cause_of_death_enum AS ENUM ('yes', 'possible', 'no', 'uncertain', 'NR');
+CREATE TYPE cause_of_death_enum AS ENUM ('yes', 'possible', 'no', 'uncertain', 'NR', 'NA', 'NE');
 CREATE TYPE interpretation_by_enum AS ENUM ('source_authors', 'expert', 'user');
-CREATE TYPE measurement_unit_enum AS ENUM ('mm', 'deg', 'mm2');
-CREATE TYPE measurement_status_enum AS ENUM ('reported', 'NR', 'NA');
+CREATE TYPE measurement_unit_enum AS ENUM ('mm', 'deg', 'mm2', 'mm3', 'percent', 'count');
+CREATE TYPE measurement_status_enum AS ENUM ('reported', 'NR', 'NA', 'NE');
 CREATE TYPE image_usable_enum AS ENUM ('display_and_ml', 'display_only', 'ml_only', 'none');
 
 CREATE TABLE publication (
@@ -330,6 +440,7 @@ CREATE TABLE lesion (
 
     -- Anatomical location
     bone bone_enum,
+    element_text text,
     side side_enum,
     portion portion_enum,
     aspects aspect_enum[],
@@ -339,25 +450,32 @@ CREATE TABLE lesion (
     -- Documentation
     examination_methods examination_method_enum[],
     preservation_text text,
+    record_basis record_basis_enum[],
 
     -- Morphology
     lesion_pattern lesion_pattern_enum,
     mark_count int,
     mark_count_status measurement_status_enum NOT NULL DEFAULT 'NR',
+    event_count int,
+    event_count_status measurement_status_enum NOT NULL DEFAULT 'NR',
     fragmentation yes_no_nr_enum DEFAULT 'NR',
     deformation yes_no_nr_enum DEFAULT 'NR',
+    fracture_completeness fracture_completeness_enum,
+    fracture_configuration fracture_configuration_enum[],
+    fracture_mechanism fracture_mechanism_enum,
     morphology_text text,
 
-    -- Timing and healing
+    -- Timing and healing (timing evidence and healing indicators: observation table)
     timing timing_enum,
+    timing_certainty certainty_enum,
     healing_present yes_no_nr_enum DEFAULT 'NR',
     healing_stage healing_stage_enum,
-    timing_features timing_feature_enum[],
     complications_text text,
 
     -- Classification and interpretation
     trauma_category trauma_category_enum,
     trauma_subtype trauma_subtype_enum,
+    classification_certainty certainty_enum,
     differential differential_enum[],
     instrument_text text,
     dynamics_text text,
@@ -366,10 +484,15 @@ CREATE TABLE lesion (
     sequence_text text,
     interpretation_by interpretation_by_enum,
     interpretation_text text,
+    alternative_diagnosis_text text,
 
     CONSTRAINT chk_mark_count_status CHECK (
         (mark_count_status = 'reported' AND mark_count IS NOT NULL AND mark_count >= 0)
         OR (mark_count_status <> 'reported' AND mark_count IS NULL)
+    ),
+    CONSTRAINT chk_event_count_status CHECK (
+        (event_count_status = 'reported' AND event_count IS NOT NULL AND event_count >= 0)
+        OR (event_count_status <> 'reported' AND event_count IS NULL)
     ),
     CONSTRAINT chk_healing_stage_when_no_healing CHECK (
         healing_present <> 'no'
@@ -387,7 +510,9 @@ CREATE TABLE mark (
     floor_text text,
     margins margin_enum[],
     flaking yes_no_nr_enum DEFAULT 'NR',
-    description_text text
+    description_text text,
+    production_order int CHECK (production_order >= 1),
+    relationship_text text
 );
 
 CREATE TABLE measurement (
@@ -409,6 +534,7 @@ CREATE TABLE image (
     id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
     lesion_id uuid NOT NULL REFERENCES lesion (id) ON DELETE CASCADE,
     publication_id uuid REFERENCES publication (id) ON DELETE SET NULL,
+    photo_ref text,
     figure_ref text,
     bucket text NOT NULL,
     object_key text NOT NULL,
@@ -424,6 +550,25 @@ CREATE TABLE image (
     CONSTRAINT chk_image_not_self_clean CHECK (
         clean_version_id IS NULL OR clean_version_id <> id
     )
+);
+
+CREATE TABLE observation (
+    id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
+    lesion_id uuid NOT NULL REFERENCES lesion (id) ON DELETE CASCADE,
+    mark_id uuid REFERENCES mark (id) ON DELETE CASCADE,
+    feature feature_enum NOT NULL,
+    status observation_status_enum NOT NULL,
+    certainty certainty_enum,
+    note text,
+    CONSTRAINT uq_observation_feature UNIQUE NULLS NOT DISTINCT (lesion_id, mark_id, feature)
+);
+
+CREATE TABLE field_source (
+    id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
+    lesion_id uuid NOT NULL REFERENCES lesion (id) ON DELETE CASCADE,
+    field text NOT NULL,
+    basis basis_enum,
+    basis_text text
 );
 
 CREATE INDEX IF NOT EXISTS idx_individual_publication_id ON individual (publication_id);
@@ -443,3 +588,6 @@ CREATE INDEX IF NOT EXISTS idx_measurement_mark_id ON measurement (mark_id);
 CREATE INDEX IF NOT EXISTS idx_image_lesion_id ON image (lesion_id);
 CREATE INDEX IF NOT EXISTS idx_image_publication_id ON image (publication_id);
 CREATE INDEX IF NOT EXISTS idx_image_clean_version_id ON image (clean_version_id);
+CREATE INDEX IF NOT EXISTS idx_observation_mark_id ON observation (mark_id);
+CREATE INDEX IF NOT EXISTS idx_observation_feature_status ON observation (feature, status);
+CREATE INDEX IF NOT EXISTS idx_field_source_lesion_id ON field_source (lesion_id);

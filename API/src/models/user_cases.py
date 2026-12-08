@@ -8,24 +8,31 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from models.enums import (
     AgeCategory,
     Aspect,
+    Basis,
     Bone,
     CauseOfDeath,
+    Certainty,
     CrossSection,
     Differential,
     ExaminationMethod,
+    Feature,
+    FractureCompleteness,
+    FractureConfiguration,
+    FractureMechanism,
     HealingStage,
     InterpretationBy,
     LesionPattern,
     Margin,
     MeasurementStatus,
     MeasurementUnit,
+    ObservationStatus,
     Portion,
     Quantity,
+    RecordBasis,
     RecordSource,
     Sex,
     Side,
     Timing,
-    TimingFeature,
     TraumaCategory,
     TraumaSubtype,
     YesNoNR,
@@ -58,6 +65,51 @@ class MeasurementRead(BaseModel):
     status: MeasurementStatus
     note: str | None = None
     
+class ObservationCreate(BaseModel):
+    feature: Feature
+    status: ObservationStatus
+    certainty: Certainty | None = None
+    note: str | None = None
+
+class ObservationRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    lesion_id: UUID
+    mark_id: UUID | None = None
+    feature: Feature
+    status: ObservationStatus
+    certainty: Certainty | None = None
+    note: str | None = None
+
+class FieldSourceCreate(BaseModel):
+    field: str
+    basis: Basis | None = None
+    basis_text: str | None = None
+
+class FieldSourceRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    lesion_id: UUID
+    field: str
+    basis: Basis | None = None
+    basis_text: str | None = None
+
+
+def _check_unique_features(observations: list[ObservationCreate]) -> None:
+    features = [o.feature for o in observations]
+    if len(features) != len(set(features)):
+        raise ValueError("each feature may be scored only once per lesion or mark")
+
+
+def _check_count_status(name: str, value: int | None, status: MeasurementStatus) -> None:
+    if status == MeasurementStatus.reported and value is None:
+        raise ValueError(f"{name} is required when {name}_status is 'reported'")
+    if status != MeasurementStatus.reported and value is not None:
+        raise ValueError(f"{name} must be null when {name}_status is not 'reported'")
+
+
 class MarkCreate(BaseModel):
     label: str | None = None
     orientation_text: str | None = None
@@ -66,7 +118,15 @@ class MarkCreate(BaseModel):
     margins: list[Margin] | None = None
     flaking: YesNoNR = YesNoNR.nr
     description_text: str | None = None
+    production_order: int | None = Field(default=None, ge=1)
+    relationship_text: str | None = None
     measurements: list[MeasurementCreate] = Field(default_factory=list)
+    observations: list[ObservationCreate] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_observations(self) -> MarkCreate:
+        _check_unique_features(self.observations)
+        return self
 
 class MarkUpdate(BaseModel):
     label: str | None = None
@@ -76,6 +136,8 @@ class MarkUpdate(BaseModel):
     margins: list[Margin] | None = None
     flaking: YesNoNR | None = None
     description_text: str | None = None
+    production_order: int | None = Field(default=None, ge=1)
+    relationship_text: str | None = None
 
 class MarkRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -89,11 +151,15 @@ class MarkRead(BaseModel):
     margins: list[Margin] | None = None
     flaking: YesNoNR | None = None
     description_text: str | None = None
+    production_order: int | None = None
+    relationship_text: str | None = None
     measurements: list[MeasurementRead] = Field(default_factory=list)
+    observations: list[ObservationRead] = Field(default_factory=list)
 
 class LesionCreate(BaseModel):
     case_ref: str | None = None
     bone: Bone | None = None
+    element_text: str | None = None
     side: Side | None = None
     portion: Portion | None = None
     aspects: list[Aspect] | None = None
@@ -102,22 +168,29 @@ class LesionCreate(BaseModel):
 
     examination_methods: list[ExaminationMethod] | None = None
     preservation_text: str | None = None
+    record_basis: list[RecordBasis] | None = None
 
     lesion_pattern: LesionPattern | None = None
     mark_count: int | None = Field(default=None, ge=0)
     mark_count_status: MeasurementStatus = MeasurementStatus.nr
+    event_count: int | None = Field(default=None, ge=0)
+    event_count_status: MeasurementStatus = MeasurementStatus.nr
     fragmentation: YesNoNR = YesNoNR.nr
     deformation: YesNoNR = YesNoNR.nr
+    fracture_completeness: FractureCompleteness | None = None
+    fracture_configuration: list[FractureConfiguration] | None = None
+    fracture_mechanism: FractureMechanism | None = None
     morphology_text: str | None = None
 
     timing: Timing | None = None
+    timing_certainty: Certainty | None = None
     healing_present: YesNoNR = YesNoNR.nr
     healing_stage: HealingStage | None = None
-    timing_features: list[TimingFeature] | None = None
     complications_text: str | None = None
 
     trauma_category: TraumaCategory | None = None
     trauma_subtype: TraumaSubtype | None = None
+    classification_certainty: Certainty | None = None
     differential: list[Differential] | None = None
     instrument_text: str | None = None
     dynamics_text: str | None = None
@@ -126,16 +199,18 @@ class LesionCreate(BaseModel):
     sequence_text: str | None = None
     interpretation_by: InterpretationBy | None = InterpretationBy.user
     interpretation_text: str | None = None
+    alternative_diagnosis_text: str | None = None
 
     marks: list[MarkCreate] = Field(default_factory=list)
     measurements: list[MeasurementCreate] = Field(default_factory=list)
+    observations: list[ObservationCreate] = Field(default_factory=list)
+    field_sources: list[FieldSourceCreate] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def validate_lesion_rules(self) -> LesionCreate:
-        if self.mark_count_status == MeasurementStatus.reported and self.mark_count is None:
-            raise ValueError("mark_count is required when mark_count_status is 'reported'")
-        if self.mark_count_status != MeasurementStatus.reported and self.mark_count is not None:
-            raise ValueError("mark_count must be null when mark_count_status is not 'reported'")
+        _check_count_status("mark_count", self.mark_count, self.mark_count_status)
+        _check_count_status("event_count", self.event_count, self.event_count_status)
+        _check_unique_features(self.observations)
         if (
             self.healing_present == YesNoNR.no
             and self.healing_stage is not None
@@ -147,6 +222,7 @@ class LesionCreate(BaseModel):
 class LesionUpdate(BaseModel):
     case_ref: str | None = None
     bone: Bone | None = None
+    element_text: str | None = None
     side: Side | None = None
     portion: Portion | None = None
     aspects: list[Aspect] | None = None
@@ -154,19 +230,26 @@ class LesionUpdate(BaseModel):
     location_text: str | None = None
     examination_methods: list[ExaminationMethod] | None = None
     preservation_text: str | None = None
+    record_basis: list[RecordBasis] | None = None
     lesion_pattern: LesionPattern | None = None
     mark_count: int | None = Field(default=None, ge=0)
     mark_count_status: MeasurementStatus | None = None
+    event_count: int | None = Field(default=None, ge=0)
+    event_count_status: MeasurementStatus | None = None
     fragmentation: YesNoNR | None = None
     deformation: YesNoNR | None = None
+    fracture_completeness: FractureCompleteness | None = None
+    fracture_configuration: list[FractureConfiguration] | None = None
+    fracture_mechanism: FractureMechanism | None = None
     morphology_text: str | None = None
     timing: Timing | None = None
+    timing_certainty: Certainty | None = None
     healing_present: YesNoNR | None = None
     healing_stage: HealingStage | None = None
-    timing_features: list[TimingFeature] | None = None
     complications_text: str | None = None
     trauma_category: TraumaCategory | None = None
     trauma_subtype: TraumaSubtype | None = None
+    classification_certainty: Certainty | None = None
     differential: list[Differential] | None = None
     instrument_text: str | None = None
     dynamics_text: str | None = None
@@ -175,6 +258,7 @@ class LesionUpdate(BaseModel):
     sequence_text: str | None = None
     interpretation_by: InterpretationBy | None = None
     interpretation_text: str | None = None
+    alternative_diagnosis_text: str | None = None
     
 class LesionRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -184,6 +268,7 @@ class LesionRead(BaseModel):
     record_source: RecordSource
     case_ref: str | None = None
     bone: Bone | None = None
+    element_text: str | None = None
     side: Side | None = None
     portion: Portion | None = None
     aspects: list[Aspect] | None = None
@@ -191,19 +276,26 @@ class LesionRead(BaseModel):
     location_text: str | None = None
     examination_methods: list[ExaminationMethod] | None = None
     preservation_text: str | None = None
+    record_basis: list[RecordBasis] | None = None
     lesion_pattern: LesionPattern | None = None
     mark_count: int | None = None
     mark_count_status: MeasurementStatus
+    event_count: int | None = None
+    event_count_status: MeasurementStatus
     fragmentation: YesNoNR | None = None
     deformation: YesNoNR | None = None
+    fracture_completeness: FractureCompleteness | None = None
+    fracture_configuration: list[FractureConfiguration] | None = None
+    fracture_mechanism: FractureMechanism | None = None
     morphology_text: str | None = None
     timing: Timing | None = None
+    timing_certainty: Certainty | None = None
     healing_present: YesNoNR | None = None
     healing_stage: HealingStage | None = None
-    timing_features: list[TimingFeature] | None = None
     complications_text: str | None = None
     trauma_category: TraumaCategory | None = None
     trauma_subtype: TraumaSubtype | None = None
+    classification_certainty: Certainty | None = None
     differential: list[Differential] | None = None
     instrument_text: str | None = None
     dynamics_text: str | None = None
@@ -212,9 +304,12 @@ class LesionRead(BaseModel):
     sequence_text: str | None = None
     interpretation_by: InterpretationBy | None = None
     interpretation_text: str | None = None
+    alternative_diagnosis_text: str | None = None
     marks: list[MarkRead] = Field(default_factory=list)
     measurements: list[MeasurementRead] = Field(default_factory=list)
+    observations: list[ObservationRead] = Field(default_factory=list)
     images: list[ImageRead] = Field(default_factory=list)
+    field_sources: list[FieldSourceRead] = Field(default_factory=list)
 
 
 # --- User Case (Individual + nested hierarchy) ---

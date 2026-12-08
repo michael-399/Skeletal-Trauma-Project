@@ -19,6 +19,11 @@ class UserCaseRepository:
             .selectinload(Mark.measurements),
             selectinload(Individual.lesions).selectinload(Lesion.measurements),
             selectinload(Individual.lesions).selectinload(Lesion.images),
+            selectinload(Individual.lesions)
+            .selectinload(Lesion.marks)
+            .selectinload(Mark.observations),
+            selectinload(Individual.lesions).selectinload(Lesion.observations),
+            selectinload(Individual.lesions).selectinload(Lesion.field_sources),
         ]
 
     async def add_individual(self, individual: Individual) -> Individual:

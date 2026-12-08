@@ -19,11 +19,17 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from models.enums import (
     AgeCategory,
     Aspect,
+    Basis,
     Bone,
     CauseOfDeath,
+    Certainty,
     CrossSection,
     Differential,
     ExaminationMethod,
+    Feature,
+    FractureCompleteness,
+    FractureConfiguration,
+    FractureMechanism,
     HealingStage,
     ImageUsable,
     ImageView,
@@ -33,13 +39,14 @@ from models.enums import (
     Margin,
     MeasurementStatus,
     MeasurementUnit,
+    ObservationStatus,
     Portion,
     Quantity,
+    RecordBasis,
     RecordSource,
     Sex,
     Side,
     Timing,
-    TimingFeature,
     TraumaCategory,
     TraumaSubtype,
     YesNo,
@@ -125,6 +132,11 @@ class Lesion(Base):
             name="chk_mark_count_status",
         ),
         CheckConstraint(
+            "(event_count_status = 'reported' AND event_count IS NOT NULL AND event_count >= 0) "
+            "OR (event_count_status <> 'reported' AND event_count IS NULL)",
+            name="chk_event_count_status",
+        ),
+        CheckConstraint(
             "healing_present <> 'no' OR healing_stage IS NULL "
             "OR healing_stage IN ('NA', 'none')",
             name="chk_healing_stage_when_no_healing",
@@ -160,6 +172,7 @@ class Lesion(Base):
 
     # Anatomical location
     bone: Mapped[Bone | None] = mapped_column(pg_enum(Bone, "bone_enum"))
+    element_text: Mapped[str | None] = mapped_column(Text)
     side: Mapped[Side | None] = mapped_column(pg_enum(Side, "side_enum"))
     portion: Mapped[Portion | None] = mapped_column(pg_enum(Portion, "portion_enum"))
     aspects: Mapped[list[Aspect] | None] = mapped_column(
@@ -176,6 +189,9 @@ class Lesion(Base):
         ARRAY(pg_enum(ExaminationMethod, "examination_method_enum"))
     )
     preservation_text: Mapped[str | None] = mapped_column(Text)
+    record_basis: Mapped[list[RecordBasis] | None] = mapped_column(
+        ARRAY(pg_enum(RecordBasis, "record_basis_enum"))
+    )
 
     # Morphology
     lesion_pattern: Mapped[LesionPattern | None] = mapped_column(
@@ -183,6 +199,12 @@ class Lesion(Base):
     )
     mark_count: Mapped[int | None] = mapped_column(Integer)
     mark_count_status: Mapped[MeasurementStatus] = mapped_column(
+        pg_enum(MeasurementStatus, "measurement_status_enum"),
+        nullable=False,
+        server_default=text("'NR'::measurement_status_enum"),
+    )
+    event_count: Mapped[int | None] = mapped_column(Integer)
+    event_count_status: Mapped[MeasurementStatus] = mapped_column(
         pg_enum(MeasurementStatus, "measurement_status_enum"),
         nullable=False,
         server_default=text("'NR'::measurement_status_enum"),
@@ -195,19 +217,28 @@ class Lesion(Base):
         pg_enum(YesNoNR, "yes_no_nr_enum"),
         server_default=text("'NR'::yes_no_nr_enum"),
     )
+    fracture_completeness: Mapped[FractureCompleteness | None] = mapped_column(
+        pg_enum(FractureCompleteness, "fracture_completeness_enum")
+    )
+    fracture_configuration: Mapped[list[FractureConfiguration] | None] = mapped_column(
+        ARRAY(pg_enum(FractureConfiguration, "fracture_configuration_enum"))
+    )
+    fracture_mechanism: Mapped[FractureMechanism | None] = mapped_column(
+        pg_enum(FractureMechanism, "fracture_mechanism_enum")
+    )
     morphology_text: Mapped[str | None] = mapped_column(Text)
 
-    # Timing and healing
+    # Timing and healing (timing evidence and healing indicators: Observation)
     timing: Mapped[Timing | None] = mapped_column(pg_enum(Timing, "timing_enum"))
+    timing_certainty: Mapped[Certainty | None] = mapped_column(
+        pg_enum(Certainty, "certainty_enum")
+    )
     healing_present: Mapped[YesNoNR | None] = mapped_column(
         pg_enum(YesNoNR, "yes_no_nr_enum"),
         server_default=text("'NR'::yes_no_nr_enum"),
     )
     healing_stage: Mapped[HealingStage | None] = mapped_column(
         pg_enum(HealingStage, "healing_stage_enum")
-    )
-    timing_features: Mapped[list[TimingFeature] | None] = mapped_column(
-        ARRAY(pg_enum(TimingFeature, "timing_feature_enum"))
     )
     complications_text: Mapped[str | None] = mapped_column(Text)
 
@@ -217,6 +248,9 @@ class Lesion(Base):
     )
     trauma_subtype: Mapped[TraumaSubtype | None] = mapped_column(
         pg_enum(TraumaSubtype, "trauma_subtype_enum")
+    )
+    classification_certainty: Mapped[Certainty | None] = mapped_column(
+        pg_enum(Certainty, "certainty_enum")
     )
     differential: Mapped[list[Differential] | None] = mapped_column(
         ARRAY(pg_enum(Differential, "differential_enum"))
@@ -233,6 +267,7 @@ class Lesion(Base):
         pg_enum(InterpretationBy, "interpretation_by_enum")
     )
     interpretation_text: Mapped[str | None] = mapped_column(Text)
+    alternative_diagnosis_text: Mapped[str | None] = mapped_column(Text)
 
     individual: Mapped[Individual] = relationship(back_populates="lesions")
     marks: Mapped[list[Mark]] = relationship(
@@ -245,7 +280,17 @@ class Lesion(Base):
         cascade="all, delete-orphan",
         passive_deletes=True,
     )
+    observations: Mapped[list[Observation]] = relationship(
+        back_populates="lesion",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
     images: Mapped[list[Image]] = relationship(
+        back_populates="lesion",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    field_sources: Mapped[list[FieldSource]] = relationship(
         back_populates="lesion",
         cascade="all, delete-orphan",
         passive_deletes=True,
@@ -279,9 +324,18 @@ class Mark(Base):
         server_default=text("'NR'::yes_no_nr_enum"),
     )
     description_text: Mapped[str | None] = mapped_column(Text)
+    production_order: Mapped[int | None] = mapped_column(
+        Integer, CheckConstraint("production_order >= 1")
+    )
+    relationship_text: Mapped[str | None] = mapped_column(Text)
 
     lesion: Mapped[Lesion] = relationship(back_populates="marks")
     measurements: Mapped[list[Measurement]] = relationship(
+        back_populates="mark",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    observations: Mapped[list[Observation]] = relationship(
         back_populates="mark",
         cascade="all, delete-orphan",
         passive_deletes=True,
@@ -333,6 +387,72 @@ class Measurement(Base):
     mark: Mapped[Mark | None] = relationship(back_populates="measurements")
 
 
+class Observation(Base):
+    __tablename__ = "observation"
+    __table_args__ = (
+        UniqueConstraint(
+            "lesion_id",
+            "mark_id",
+            "feature",
+            name="uq_observation_feature",
+            postgresql_nulls_not_distinct=True,
+        ),
+        Index("idx_observation_mark_id", "mark_id"),
+        Index("idx_observation_feature_status", "feature", "status"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        server_default=text("uuid_generate_v4()"),
+    )
+    lesion_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("lesion.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    mark_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("mark.id", ondelete="CASCADE"),
+    )
+    feature: Mapped[Feature] = mapped_column(
+        pg_enum(Feature, "feature_enum"),
+        nullable=False,
+    )
+    status: Mapped[ObservationStatus] = mapped_column(
+        pg_enum(ObservationStatus, "observation_status_enum"),
+        nullable=False,
+    )
+    certainty: Mapped[Certainty | None] = mapped_column(
+        pg_enum(Certainty, "certainty_enum")
+    )
+    note: Mapped[str | None] = mapped_column(Text)
+
+    lesion: Mapped[Lesion] = relationship(back_populates="observations")
+    mark: Mapped[Mark | None] = relationship(back_populates="observations")
+
+
+class FieldSource(Base):
+    __tablename__ = "field_source"
+    __table_args__ = (Index("idx_field_source_lesion_id", "lesion_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        server_default=text("uuid_generate_v4()"),
+    )
+    lesion_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("lesion.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    field: Mapped[str] = mapped_column(Text, nullable=False)
+    basis: Mapped[Basis | None] = mapped_column(pg_enum(Basis, "basis_enum"))
+    basis_text: Mapped[str | None] = mapped_column(Text)
+
+    lesion: Mapped[Lesion] = relationship(back_populates="field_sources")
+
+
 class Image(Base):
     __tablename__ = "image"
     __table_args__ = (
@@ -360,6 +480,7 @@ class Image(Base):
         UUID(as_uuid=True),
         ForeignKey("publication.id", ondelete="SET NULL"),
     )
+    photo_ref: Mapped[str | None] = mapped_column(Text)
     figure_ref: Mapped[str | None] = mapped_column(Text)
     bucket: Mapped[str] = mapped_column(Text, nullable=False)
     object_key: Mapped[str] = mapped_column(Text, nullable=False)
