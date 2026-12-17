@@ -17,6 +17,13 @@ export interface PublicationSummary {
   doi: string;
 }
 
+export interface UploadLesionImageInput {
+  publicationId: string;
+  lesionId: string;
+  file: File;
+  meta?: { figure_ref?: string; view?: string; licence?: string };
+}
+
 export const publicationsApi = {
   list: (limit = 20, offset = 0) =>
     api.get<PublicationSummary[]>(

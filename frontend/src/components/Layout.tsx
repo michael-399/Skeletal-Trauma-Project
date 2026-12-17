@@ -12,6 +12,7 @@ export function Layout() {
             Home
           </NavLink>
           <NavLink to="/cases">My cases</NavLink>
+          <NavLink to="/search">Search</NavLink>
         </nav>
       </header>
       <main className="layout__main">

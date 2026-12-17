@@ -1,6 +1,7 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, status
+from models.search import LesionFullRecordResponse, LesionSearchResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from db.session import get_db
@@ -111,3 +112,44 @@ async def upload_published_lesion_image(
         object_key=image.object_key,
         presigned_url=service.presigned_image_url(image),
     )
+    
+@router.get("/lesions/search", response_model=LesionSearchResponse)
+async def search_published_lesions(
+    q:str|None=Query(
+        default=None,description="Keyword search across lesion text, marks, observations, individual, and publication citation"
+    ),
+    bone: enum_defs.Bone | None = None,
+    side: enum_defs.Side | None = None,
+    portion: enum_defs.Portion | None = None,
+    timing: enum_defs.Timing | None = None,
+    trauma_category: enum_defs.TraumaCategory | None = None,
+    trauma_subtype: enum_defs.TraumaSubtype | None = None,
+    lesion_pattern: enum_defs.LesionPattern | None = None,
+    timing_feature: str | None = Query(
+        default=None,
+        description="Match timing/healing features in observations, healing stage, or complications",  
+    ),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    service: PublishedCaseService = Depends(get_published_case_service),
+) -> LesionSearchResponse:
+    return await service.search_published_lesions(
+        q=q,
+        bone=bone,
+        side=side,
+        portion=portion,
+        timing=timing,
+        trauma_category=trauma_category,
+        trauma_subtype=trauma_subtype,
+        lesion_pattern=lesion_pattern,
+        timing_feature=timing_feature,
+        limit=limit,
+        offset=offset,
+    )
+
+@router.get("/lesions/{lesion_id}", response_model=LesionFullRecordResponse)
+async def get_published_lesion(
+    lesion_id: UUID,
+    service: PublishedCaseService = Depends(get_published_case_service),
+) -> LesionFullRecordResponse:
+    return await service.get_published_lesion(lesion_id)

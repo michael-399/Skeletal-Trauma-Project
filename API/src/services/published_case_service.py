@@ -9,15 +9,38 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 import models.enums as enum_defs
 from db.repositories.published_case_repo import PublishedCaseRepository
-from db.storage import delete_object, generate_presigned_get_url, list_objects, upload_bytes
+from db.storage import (
+    delete_object,
+    generate_presigned_get_url,
+    list_objects,
+    upload_bytes,
+)
 from models.published_cases import (
     LesionCreate,
     PublicationUpdate,
     PublishedCaseCreate,
     PublishedIndividualCreate,
+    ImageRead,
+    LesionRead,
+    PublishedCaseSummary,
 )
 from services.lesion_builder import build_lesion
-from models.schemas import Image, Individual, Lesion, Publication
+from models.schemas import (
+    Image,
+    Individual,
+    Lesion,
+    Publication,
+    FieldSource,
+    Mark,
+    Measurement,
+    Observation,
+)
+
+from models.search import (
+    LesionFullRecordResponse,
+    LesionSearchHit,
+    LesionSearchResponse,
+)
 
 _LESION_OBJECT_RE = re.compile(
     r"^(?P<pub_id>[0-9a-fA-F-]{36})/(?:lesions?/)?(?P<lesion_id>[0-9a-fA-F-]{36})/[^/]+$"
@@ -39,11 +62,15 @@ class PublishedCaseService:
             async with self.db.begin():
                 yield
 
-    def _attach_presigned_urls(self, publication: Publication, expires_in: int = 900) -> Publication:
+    def _attach_presigned_urls(
+        self, publication: Publication, expires_in: int = 900
+    ) -> Publication:
         for ind in publication.individuals:
             for lesion in ind.lesions:
                 for image in getattr(lesion, "images", []):
-                    image.presigned_url = self.presigned_image_url(image, expires_in=expires_in)
+                    image.presigned_url = self.presigned_image_url(
+                        image, expires_in=expires_in
+                    )
         return publication
 
     async def create_published_case(self, payload: PublishedCaseCreate) -> Publication:
@@ -200,7 +227,9 @@ class PublishedCaseService:
                 detail="Lesion not found in published case",
             )
 
-        object_key = f"published/{publication_id}/lesions/{lesion_id}/{uuid4()}_{filename}"
+        object_key = (
+            f"published/{publication_id}/lesions/{lesion_id}/{uuid4()}_{filename}"
+        )
         bucket, stored_key = upload_bytes(
             object_key=object_key,
             data=content,
@@ -242,9 +271,7 @@ class PublishedCaseService:
     ) -> dict[str, int]:
         publication = await self.get_published_case(publication_id)
         valid_lesion_ids = {
-            lesion.id
-            for ind in publication.individuals
-            for lesion in ind.lesions
+            lesion.id for ind in publication.individuals for lesion in ind.lesions
         }
         bucket = bucket_name or self.default_bucket
         if not bucket:
@@ -327,4 +354,116 @@ class PublishedCaseService:
         return individual
 
     def _build_lesion(self, payload: LesionCreate) -> Lesion:
-        return build_lesion(payload, enum_defs.RecordSource.published, enum_defs.InterpretationBy.source_authors)
+        return build_lesion(
+            payload,
+            enum_defs.RecordSource.published,
+            enum_defs.InterpretationBy.source_authors,
+        )
+        
+    async def search_published_lesions(
+        self,
+        *,
+        q: str | None = None,
+        bone: enum_defs.Bone | None = None,
+        side: enum_defs.Side | None = None,
+        portion: enum_defs.Portion | None = None,
+        timing: enum_defs.Timing | None = None,
+        trauma_category: enum_defs.TraumaCategory | None = None,
+        trauma_subtype: enum_defs.TraumaSubtype | None = None,
+        lesion_pattern: enum_defs.LesionPattern | None = None,
+        timing_feature: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> LesionSearchResponse:
+        rows, total = await self.repo.search_lesions(
+            q=q,
+            bone=bone,
+            side=side,
+            portion=portion,
+            timing=timing,
+            trauma_category=trauma_category,
+            trauma_subtype=trauma_subtype,
+            lesion_pattern=lesion_pattern,
+            timing_feature=timing_feature,
+            limit=limit,
+            offset=offset,
+        )
+
+        items: list[LesionSearchHit] = []
+        for lesion, individual, pub in rows:
+            for img in getattr(lesion, "images", []):
+                img.presigned_url = self.presigned_image_url(img)
+
+            items.append(
+                LesionSearchHit(
+                    lesion=LesionRead.model_validate(lesion),
+                    individual_id=individual.id,
+                    individual_label=individual.label,
+                    site=individual.site,
+                    country=individual.country,
+                    publication=PublishedCaseSummary.model_validate(pub),
+                    thumbnail_url=self._resolve_lesion_thumbnail(lesion),
+                )
+            )
+
+        return LesionSearchResponse(items=items, total=total, limit=limit, offset=offset)
+
+    async def get_published_lesion(self, lesion_id: UUID) -> LesionFullRecordResponse:
+        row = await self.repo.get_lesion_with_context(lesion_id)
+        if row is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Published lesion not found",
+            )
+
+        lesion, individual, pub = row
+        images_with_urls: list[ImageRead] = []
+        for img in getattr(lesion, "images", []):
+            img.presigned_url = self.presigned_image_url(img)
+            images_with_urls.append(ImageRead.model_validate(img))
+
+        lesion_read = LesionRead.model_validate(lesion)
+        lesion_read.images = images_with_urls
+
+        return LesionFullRecordResponse(
+            lesion=lesion_read,
+            individual_id=individual.id,
+            individual_label=individual.label,
+            sex=individual.sex,
+            age_category=individual.age_category,
+            age_text=individual.age_text,
+            site=individual.site,
+            country=individual.country,
+            chronology_text=individual.chronology_text,
+            chronology_start_year=individual.chronology_start_year,
+            chronology_end_year=individual.chronology_end_year,
+            publication=PublishedCaseSummary.model_validate(pub),
+            images=images_with_urls,
+        )
+        
+    def _resolve_lesion_thumbnail(self, lesion: Lesion) -> str | None:
+        images: list[Image] = list(getattr(lesion, "images", None) or [])
+        if not images:
+            return None
+
+        preferred = [
+            img
+            for img in images
+            if getattr(img, "usable", None)
+            in (
+                enum_defs.ImageUsable.display_and_ml,
+                enum_defs.ImageUsable.display_only,
+            )
+        ]
+        chosen = preferred[0] if preferred else images[0]
+
+        presigned = getattr(chosen, "presigned_url", None)
+        if presigned:
+            return presigned
+
+        try:
+            return self.presigned_image_url(chosen)
+        except Exception:
+            if chosen.bucket and chosen.object_key:
+                return f"/api/v1/media/{chosen.bucket}/{chosen.object_key.lstrip('/')}"
+            return None
