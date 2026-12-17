@@ -10,12 +10,13 @@ services:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./init-db:/docker-entrypoint-initdb.d
+      - ./init-db:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-bone_user} -d ${POSTGRES_DB:-bone_injuries}"]
       interval: 5s
       timeout: 5s
       retries: 10
+      start_period: 10s
     restart: unless-stopped
 
   minio:
@@ -23,7 +24,8 @@ services:
     container_name: bone_injury_minio
     command: server /data --console-address ":9001"
     env_file:
-      - .env
+      - path: .env
+        required: false
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
@@ -37,22 +39,24 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+      start_period: 10s
     restart: unless-stopped
 
   api:
     build: ./API
     ports:
-    - "${API_PORT:-8000}:5000"
+      - "${API_PORT:-5000}:5000"
     env_file:
-      - .env
+      - path: .env
+        required: false
     environment:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-bone_user}:${POSTGRES_PASSWORD:-bone_password}@db:5432/${POSTGRES_DB:-bone_injuries}
       S3_ENDPOINT_URL: http://minio:9000
-      S3_PUBLIC_ENDPOINT_URL: http://localhost:${MINIO_API_PORT:-9000}
+      S3_PUBLIC_ENDPOINT_URL: ${S3_PUBLIC_ENDPOINT_URL:-http://localhost:${MINIO_API_PORT:-9000}}
       S3_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
       S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin}
-      S3_BUCKET: ${MINIO_BUCKET:-bone-photos}
-      LLM_API_KEY: ${LLM_API_KEY}
+      S3_BUCKET: ${S3_BUCKET:-bone-photos}
+      LLM_API_KEY: ${LLM_API_KEY:-}
     volumes:
       - ./API:/app
       - ./models:/app/models:ro
@@ -62,6 +66,12 @@ services:
         condition: service_healthy
       minio:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
     restart: unless-stopped
 
   frontend:
@@ -69,10 +79,10 @@ services:
     ports:
       - "${FRONTEND_PORT:-3000}:80"
     depends_on:
-      - api
+      api:
+        condition: service_healthy
     restart: unless-stopped
+
 volumes:
   pgdata:
   miniodata:
-
-  

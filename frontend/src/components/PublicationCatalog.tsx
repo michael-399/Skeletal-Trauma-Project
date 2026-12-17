@@ -15,11 +15,13 @@ interface CatalogEntry {
 
 interface PublicationCatalogProps {
   data: PublicationResponse;
+  onBack?: () => void;
   onRefresh?: () => Promise<void> | void;
 }
 
 export const PublicationCatalog: React.FC<PublicationCatalogProps> = ({
   data,
+  onBack,
   onRefresh,
 }) => {
   const [selected, setSelected] = useState<CatalogEntry | null>(null);
@@ -64,11 +66,15 @@ export const PublicationCatalog: React.FC<PublicationCatalogProps> = ({
     const q = query.trim().toLowerCase();
     return entries.filter(({ individual, lesion }) => {
       const matchesTiming = timingFilter === 'all' || lesion.timing === timingFilter;
-      // The API returns null for fields the curator has not filled in.
       const matchesQuery =
         !q ||
-        [lesion.bone, lesion.case_ref, individual.label, lesion.trauma_category, lesion.lesion_pattern]
-          .some((value) => (value ?? '').toLowerCase().includes(q));
+        [
+          lesion.bone,
+          lesion.case_ref,
+          individual.label,
+          lesion.trauma_category,
+          lesion.lesion_pattern,
+        ].some((value) => (value ?? '').toLowerCase().includes(q));
       return matchesTiming && matchesQuery;
     });
   }, [entries, query, timingFilter]);
@@ -131,17 +137,33 @@ export const PublicationCatalog: React.FC<PublicationCatalogProps> = ({
 
   return (
     <div className="catalog">
-      <div className="catalog__toolbar">
-        <div>
-          <h1 className="catalog__title">
-            {data.title ?? data.citation} ({data.year ?? 'n.d.'})
-          </h1>
-          <p className="catalog__meta">
-            {data.authors ?? 'Authors not reported'} • {filtered.length} of {entries.length} items
+      {onBack && (
+        <nav className="crumb-bar" aria-label="Breadcrumb">
+          <button type="button" onClick={onBack} className="crumb-bar__link">
+            ← My cases
+          </button>
+          <span className="crumb-bar__sep">/</span>
+          <span className="crumb-bar__current">
+            {data.title ?? data.citation}
+            {data.year ? ` (${data.year})` : ''}
+          </span>
+        </nav>
+      )}
+
+      {/* Single Unified iCloud Header */}
+      <div className="icloud-bar">
+        <div className="icloud-bar__left">
+          <div className="icloud-bar__title-row">
+            <h1 className="icloud-bar__title">{data.title ?? data.citation}</h1>
+            {data.year && <span className="icloud-pill">{data.year}</span>}
+          </div>
+          <p className="icloud-bar__sub">
+            {data.authors ?? 'Authors not reported'} • {data.individuals.length}{' '}
+            individuals • {filtered.length} of {entries.length} lesions
           </p>
         </div>
 
-        <div className="catalog__controls">
+        <div className="icloud-bar__right">
           <input
             type="search"
             placeholder="Search..."
@@ -149,7 +171,9 @@ export const PublicationCatalog: React.FC<PublicationCatalogProps> = ({
             onChange={(e) => setQuery(e.target.value)}
             className="catalog__input"
           />
+
           <select
+            aria-label="Filter by timing"
             value={timingFilter}
             onChange={(e) => setTimingFilter(e.target.value)}
             className="catalog__select"
@@ -159,9 +183,16 @@ export const PublicationCatalog: React.FC<PublicationCatalogProps> = ({
             <option value="perimortem">Perimortem</option>
             <option value="postmortem">Postmortem</option>
           </select>
+
+          {onRefresh && (
+            <button type="button" className="btn" onClick={() => void onRefresh()}>
+              Refresh
+            </button>
+          )}
         </div>
       </div>
 
+      {/* iCloud Tile Grid */}
       <div className="catalog__grid">
         {filtered.map((entry) => {
           const { individual, lesion } = entry;
@@ -182,20 +213,21 @@ export const PublicationCatalog: React.FC<PublicationCatalogProps> = ({
                 {coverUrl ? (
                   <SpecimenImage
                     src={coverUrl}
-                    alt={`${lesion.bone} (${individual.label})`}
+                    alt={`${lesion.bone ?? 'Specimen'} (${individual.label})`}
                     className="tile__img"
                   />
                 ) : (
                   <div className="tile__fallback">
                     <span className="tile__ref">{refCode}</span>
-                    <span className="tile__bone">{lesion.bone}</span>
+                    <span className="tile__bone">{lesion.bone ?? 'Bone NR'}</span>
                     <span className="tile__ind">{individual.label}</span>
                   </div>
                 )}
 
-                <span className={`tile__badge tile__badge--${lesion.timing}`}>
-                  {(lesion.timing ?? 'NR').slice(0, 4)}.
-                </span>
+                <span
+                  className={`tile__dot tile__dot--${lesion.timing ?? 'nr'}`}
+                  title={lesion.timing ?? 'NR'}
+                />
 
                 {lesion.images.length > 1 && (
                   <span className="tile__count">{lesion.images.length}</span>
@@ -213,6 +245,7 @@ export const PublicationCatalog: React.FC<PublicationCatalogProps> = ({
         })}
       </div>
 
+      {/* Modal Inspector */}
       {selected && (
         <div className="modal-backdrop" onClick={closeModal}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
@@ -220,7 +253,7 @@ export const PublicationCatalog: React.FC<PublicationCatalogProps> = ({
               <div className="modal__preview">
                 <SpecimenImage
                   src={currentImageUrl}
-                  alt={currentImage?.figure_ref || selected.lesion.case_ref}
+                  alt={currentImage?.figure_ref || selected.lesion.case_ref || 'Specimen'}
                 />
               </div>
 
@@ -238,7 +271,7 @@ export const PublicationCatalog: React.FC<PublicationCatalogProps> = ({
                         }`}
                       >
                         {thumb ? (
-                          <img src={thumb} alt={img.figure_ref} />
+                          <img src={thumb} alt={img.figure_ref ?? 'Thumbnail'} />
                         ) : (
                           <span>N/A</span>
                         )}
@@ -464,7 +497,9 @@ export const PublicationCatalog: React.FC<PublicationCatalogProps> = ({
                         <dt>{o.feature}</dt>
                         <dd>
                           {o.status}
-                          {o.certainty && o.certainty !== 'certain' ? ` (${o.certainty})` : ''}
+                          {o.certainty && o.certainty !== 'certain'
+                            ? ` (${o.certainty})`
+                            : ''}
                           {o.note && <div className="catalog__meta">{o.note}</div>}
                         </dd>
                       </div>
@@ -482,7 +517,9 @@ export const PublicationCatalog: React.FC<PublicationCatalogProps> = ({
                         <dt>{s.field}</dt>
                         <dd>
                           {s.basis ?? 'NR'}
-                          {s.basis_text && <div className="catalog__meta">{s.basis_text}</div>}
+                          {s.basis_text && (
+                            <div className="catalog__meta">{s.basis_text}</div>
+                          )}
                         </dd>
                       </div>
                     ))}

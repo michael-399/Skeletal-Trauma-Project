@@ -1,83 +1,194 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { publicationsApi, type PublicationSummary } from '../api/publications';
 import { PublicationCatalog } from '../components/PublicationCatalog';
 import type { PublicationResponse } from '../types/publication';
 
 export const CasesPage: React.FC = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activePubId = searchParams.get('pub');
+
   const [publications, setPublications] = useState<PublicationSummary[]>([]);
-  const [selectedPubId, setSelectedPubId] = useState<string | null>(null);
   const [publication, setPublication] = useState<PublicationResponse | null>(null);
+  const [pubQuery, setPubQuery] = useState('');
   const [loading, setLoading] = useState(true);
+  const [detailLoading, setDetailLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const loadListAndDetail = useCallback(async (targetId?: string | null) => {
+  const loadPublications = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const list = await publicationsApi.list(20, 0);
+      const list = await publicationsApi.list(100, 0);
       setPublications(list);
-
-      const idToLoad = targetId ?? list[0]?.id ?? null;
-
-      if (!idToLoad) {
-        setPublication(null);
-        setSelectedPubId(null);
-        return;
-      }
-
-      setSelectedPubId(idToLoad);
-      const detail = await publicationsApi.getById(idToLoad);
-      setPublication(detail);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to load published cases');
+      setError(err instanceof Error ? err.message : 'Failed to load publications');
     } finally {
       setLoading(false);
     }
   }, []);
 
-  useEffect(() => {
-    void loadListAndDetail(null);
-  }, [loadListAndDetail]);
+  const loadPublicationDetail = useCallback(async (id: string) => {
+    setDetailLoading(true);
+    setPublication(null);
+    setError(null);
+    try {
+      const detail = await publicationsApi.getById(id);
+      setPublication(detail);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to load publication cases');
+    } finally {
+      setDetailLoading(false);
+    }
+  }, []);
 
-  if (loading) {
-    return <div className="p-8 text-sm text-slate-500">Loading specimen catalog...</div>;
+  useEffect(() => {
+    void loadPublications();
+  }, [loadPublications]);
+
+  useEffect(() => {
+    if (!activePubId) {
+      setPublication(null);
+      return;
+    }
+    void loadPublicationDetail(activePubId);
+  }, [activePubId, loadPublicationDetail]);
+
+  const openPublication = (id: string) => {
+    setSearchParams({ pub: id });
+  };
+
+  const backToAllPublications = () => {
+    setSearchParams({});
+  };
+
+  const filteredPublications = useMemo(() => {
+    const q = pubQuery.trim().toLowerCase();
+    if (!q) return publications;
+    return publications.filter((p) =>
+      [p.title, p.citation, p.authors, p.year ? String(p.year) : '']
+        .some((v) => (v ?? '').toLowerCase().includes(q))
+    );
+  }, [publications, pubQuery]);
+
+  if (loading && publications.length === 0) {
+    return <div className="cases-state">Loading publications...</div>;
   }
 
   if (error) {
-    return <div className="p-8 text-sm text-red-600">{error}</div>;
-  }
-
-  if (!publication || publications.length === 0) {
     return (
-      <div className="p-8 text-sm text-slate-500">
-        No published cases found in the database yet.
+      <div className="cases-state cases-state--error">
+        <span>{error}</span>
+        <button
+          type="button"
+          className="btn"
+          onClick={() =>
+            activePubId ? void loadPublicationDetail(activePubId) : void loadPublications()
+          }
+        >
+          Retry
+        </button>
       </div>
     );
   }
 
+  // Detail view: inside a selected publication folder
+  if (activePubId) {
+    if (detailLoading && !publication) {
+      return <div className="cases-state">Loading specimens...</div>;
+    }
+
+    if (!publication) {
+      return (
+        <div className="cases-state">
+          <span>Publication not found.</span>
+          <button type="button" className="btn" onClick={backToAllPublications}>
+            Back to My cases
+          </button>
+        </div>
+      );
+    }
+
+    return (
+      <div className="cases-page">
+        <PublicationCatalog
+          data={publication}
+          onBack={backToAllPublications}
+          onRefresh={() => loadPublicationDetail(activePubId)}
+        />
+      </div>
+    );
+  }
+
+  // Root view: iCloud-style publication folder directory
   return (
-    <div>
-      {publications.length > 1 && (
-        <div className="bg-white border-b border-slate-200 px-6 py-2 flex items-center gap-3 text-xs">
-          <span className="text-slate-500 font-medium">Publication:</span>
-          <select
-            value={selectedPubId ?? ''}
-            onChange={(e) => void loadListAndDetail(e.target.value)}
-            className="px-2.5 py-1 border border-slate-200 rounded-md bg-slate-50 text-slate-800"
+    <div className="cases-page">
+      <div className="icloud-bar">
+        <div className="icloud-bar__left">
+          <div className="icloud-bar__title-row">
+            <h1 className="icloud-bar__title">My cases</h1>
+            <span className="icloud-pill">{publications.length} publications</span>
+          </div>
+          <p className="icloud-bar__sub">
+            Select a publication folder to inspect individuals, lesions, and specimen scans
+          </p>
+        </div>
+
+        <div className="icloud-bar__right">
+          <input
+            type="search"
+            placeholder="Filter publications..."
+            value={pubQuery}
+            onChange={(e) => setPubQuery(e.target.value)}
+            className="catalog__input"
+          />
+          <button
+            type="button"
+            className="btn"
+            onClick={() => void loadPublications()}
           >
-            {publications.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.title ?? p.citation} ({p.year ?? 'n.d.'})
-              </option>
-            ))}
-          </select>
+            Refresh
+          </button>
+        </div>
+      </div>
+
+      {filteredPublications.length === 0 ? (
+        <div className="cases-state">No publications match your search.</div>
+      ) : (
+        <div className="pub-grid">
+          {filteredPublications.map((pub) => (
+            <button
+              key={pub.id}
+              type="button"
+              onClick={() => openPublication(pub.id)}
+              title={pub.citation}
+              className="pub-card"
+            >
+              <div className="pub-card__top">
+                <span className="pub-card__icon" aria-hidden="true">
+                  📁
+                </span>
+                {pub.year && <span className="icloud-pill">{pub.year}</span>}
+              </div>
+
+              <div className="pub-card__title">
+                {pub.title ?? pub.citation}
+              </div>
+
+              <div className="pub-card__authors">
+                {pub.authors ?? 'Authors not reported'}
+              </div>
+
+              <div className="pub-card__footer">
+                <span className="pub-card__year">
+                  {pub.year ? `Published ${pub.year}` : 'Unpublished / draft'}
+                </span>
+                <span className="pub-card__action">Open →</span>
+              </div>
+            </button>
+          ))}
         </div>
       )}
-
-      <PublicationCatalog
-        data={publication}
-        onRefresh={() => loadListAndDetail(selectedPubId)}
-      />
     </div>
   );
 };
