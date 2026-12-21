@@ -11,7 +11,8 @@ export function Layout() {
           <NavLink to="/" end>
             Home
           </NavLink>
-          <NavLink to="/cases">My cases</NavLink>
+          <NavLink to="/my-cases">My cases</NavLink>
+          <NavLink to="/cases">Publications</NavLink>
           <NavLink to="/search">Search</NavLink>
         </nav>
       </header>

@@ -14,3 +14,5 @@ json.py
 drive-download-*/
 seed_data/*
 !seed_data/overrides.json
+VA252-A-skeletal-final.pdf
+docs/presentations

@@ -5,12 +5,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 import models.enums as enum_defs
 from db.session import get_db
+from models.search import SimilarLesionsResponse
 from models.user_cases import (
     UserCaseCreate,
     UserCaseDetail,
     UserCaseSummary,
     UserCaseUpdate,
 )
+from services.published_case_service import PublishedCaseService
 from services.user_case_service import UserCaseService
 
 router = APIRouter(prefix="/user-cases", tags=["user-cases"])
@@ -71,6 +73,28 @@ async def delete_user_case(
     service: UserCaseService = Depends(get_user_case_service),
 ) -> None:
     await service.delete_user_case(case_id)
+
+
+@router.post("/{case_id}/publish")
+async def publish_user_case(
+    case_id: UUID,
+    service: UserCaseService = Depends(get_user_case_service),
+) -> dict:
+    """Move the case into Publications; it leaves the user's own case list (FR-62)."""
+    publication_id = await service.publish_user_case(case_id)
+    return {"publication_id": str(publication_id)}
+
+
+@router.get("/{case_id}/lesions/{lesion_id}/similar", response_model=SimilarLesionsResponse)
+async def similar_published_lesions(
+    case_id: UUID,
+    lesion_id: UUID,
+    limit: int = Query(default=10, ge=1, le=50),
+    db: AsyncSession = Depends(get_db),
+) -> SimilarLesionsResponse:
+    """Published lesions ranked by how many of this lesion's answers they share (FR-23)."""
+    lesion = await UserCaseService(db=db).get_user_lesion(case_id, lesion_id)
+    return await PublishedCaseService(db=db).similar_published_lesions(lesion, limit=limit)
 
 
 @router.post("/{case_id}/lesions/{lesion_id}/images", status_code=status.HTTP_201_CREATED)

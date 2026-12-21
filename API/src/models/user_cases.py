@@ -20,6 +20,7 @@ from models.enums import (
     FractureConfiguration,
     FractureMechanism,
     HealingStage,
+    ImageView,
     InterpretationBy,
     LesionPattern,
     Margin,
@@ -259,7 +260,18 @@ class LesionUpdate(BaseModel):
     interpretation_by: InterpretationBy | None = None
     interpretation_text: str | None = None
     alternative_diagnosis_text: str | None = None
-    
+    # When sent, each list replaces the lesion's current items (lesion-level ones for
+    # measurements and observations; a mark carries its own). Omit a list to keep it.
+    marks: list[MarkCreate] | None = None
+    measurements: list[MeasurementCreate] | None = None
+    observations: list[ObservationCreate] | None = None
+
+    @model_validator(mode="after")
+    def validate_children(self) -> LesionUpdate:
+        if self.observations is not None:
+            _check_unique_features(self.observations)
+        return self
+
 class LesionRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -399,4 +411,5 @@ class ImageRead(BaseModel):
     file_name: str | None = None
     file_type: str | None = None
     file_size: int | None = None
+    view: ImageView | None = None
     presigned_url: str | None = None

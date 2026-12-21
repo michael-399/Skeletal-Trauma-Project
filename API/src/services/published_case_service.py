@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 import re
+from typing import Any
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException, status
@@ -40,7 +41,10 @@ from models.search import (
     LesionFullRecordResponse,
     LesionSearchHit,
     LesionSearchResponse,
+    SimilarLesionHit,
+    SimilarLesionsResponse,
 )
+from services.similarity import rank_lesions
 
 _LESION_OBJECT_RE = re.compile(
     r"^(?P<pub_id>[0-9a-fA-F-]{36})/(?:lesions?/)?(?P<lesion_id>[0-9a-fA-F-]{36})/[^/]+$"
@@ -407,6 +411,41 @@ class PublishedCaseService:
             )
 
         return LesionSearchResponse(items=items, total=total, limit=limit, offset=offset)
+
+    async def similar_published_lesions(
+        self, reference: Any, limit: int = 10, q: str | None = None
+    ) -> SimilarLesionsResponse:
+        """Published lesions ranked by how many of the reference lesion's answers they share.
+
+        `reference` is a stored lesion or an unsaved draft (LesionCreate); with `q`,
+        only published lesions matching the keywords are ranked.
+        """
+        keyword = q.strip() if q else None
+        rows = await self.repo.list_lesions_with_context(q=keyword)
+        context = {lesion.id: (individual, pub) for lesion, individual, pub in rows}
+        ranked = rank_lesions(
+            reference, (lesion for lesion, _, _ in rows), limit, keep_zero=bool(keyword)
+        )
+
+        items: list[SimilarLesionHit] = []
+        for lesion, score, matched in ranked:
+            individual, pub = context[lesion.id]
+            for img in getattr(lesion, "images", []):
+                img.presigned_url = self.presigned_image_url(img)
+            items.append(
+                SimilarLesionHit(
+                    lesion=LesionRead.model_validate(lesion),
+                    individual_id=individual.id,
+                    individual_label=individual.label,
+                    site=individual.site,
+                    country=individual.country,
+                    publication=PublishedCaseSummary.model_validate(pub),
+                    thumbnail_url=self._resolve_lesion_thumbnail(lesion),
+                    score=round(score, 3),
+                    matched_fields=matched,
+                )
+            )
+        return SimilarLesionsResponse(items=items, compared=len(rows))
 
     async def get_published_lesion(self, lesion_id: UUID) -> LesionFullRecordResponse:
         row = await self.repo.get_lesion_with_context(lesion_id)

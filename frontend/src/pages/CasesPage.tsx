@@ -103,7 +103,7 @@ export const CasesPage: React.FC = () => {
         <div className="cases-state">
           <span>Publication not found.</span>
           <button type="button" className="btn" onClick={backToAllPublications}>
-            Back to My cases
+            Back to Publications
           </button>
         </div>
       );
@@ -126,7 +126,7 @@ export const CasesPage: React.FC = () => {
       <div className="icloud-bar">
         <div className="icloud-bar__left">
           <div className="icloud-bar__title-row">
-            <h1 className="icloud-bar__title">My cases</h1>
+            <h1 className="icloud-bar__title">Publications</h1>
             <span className="icloud-pill">{publications.length} publications</span>
           </div>
           <p className="icloud-bar__sub">

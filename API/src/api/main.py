@@ -8,6 +8,7 @@ from db.storage import ensure_bucket_exists, get_s3_client
 from routers.lesions import router as lesions_router
 from routers.user_cases import router as user_cases_router
 from routers.published_cases import router as published_cases_router
+from routers.vocabularies import router as vocabularies_router
 
 
 @asynccontextmanager
@@ -23,6 +24,7 @@ app = FastAPI(title="Lesion Trauma API", version="0.1.0", lifespan=lifespan)
 app.include_router(user_cases_router, prefix="/api/v1")
 app.include_router(published_cases_router, prefix="/api/v1")
 app.include_router(lesions_router, prefix="/api/v1")
+app.include_router(vocabularies_router, prefix="/api/v1")
 
 
 @app.get("/health")
