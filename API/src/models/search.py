@@ -46,3 +46,12 @@ class LesionFullRecordResponse(BaseModel):
     chronology_end_year: int | None = None
     publication: PublishedCaseSummary
     images: list[ImageRead] = Field(default_factory=list)
+
+class SimilarLesionHit(LesionSearchHit):
+    score: float = Field(ge=0, le=1, description="Matched weight / weight of the fields the user answered")
+    matched_fields: list[str] = Field(default_factory=list)
+
+
+class SimilarLesionsResponse(BaseModel):
+    items: list[SimilarLesionHit]
+    compared: int = Field(description="Number of published lesions scored")

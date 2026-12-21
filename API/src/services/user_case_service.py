@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+from datetime import date
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException, status
@@ -9,7 +10,7 @@ import models.enums as enum_defs
 from db.repositories.user_case_repo import UserCaseRepository
 from db.storage import delete_object, generate_presigned_get_url, upload_bytes
 from services.lesion_builder import build_lesion
-from models.schemas import Image, Individual, Lesion
+from models.schemas import Image, Individual, Lesion, Publication
 from models.user_cases import LesionCreate, UserCaseCreate, UserCaseUpdate
 
 
@@ -101,6 +102,15 @@ class UserCaseService:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User case not found")
         return self._attach_presigned_urls(individual)
 
+    async def get_user_lesion(self, case_id: UUID, lesion_id: UUID) -> Lesion:
+        individual = await self.repo.get_user_case_by_id(case_id)
+        if individual is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User case not found")
+        lesion = next((item for item in individual.lesions if item.id == lesion_id), None)
+        if lesion is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Lesion not found")
+        return lesion
+
     async def update_user_case(self, case_id: UUID, payload: UserCaseUpdate) -> Individual:
         try:
             async with self._tx():
@@ -131,6 +141,54 @@ class UserCaseService:
             ) from exc
 
         return await self.get_user_case(case_id)
+
+    async def publish_user_case(self, case_id: UUID) -> UUID:
+        """Move a finished user case into the reference database (FR-62).
+
+        The case gets its own publication entry and its lesions become published
+        lesions, so they appear under Publications, in search and in similar-case
+        lists. There are no curator accounts yet, so the curator review of FR-63 is
+        skipped. Returns the new publication's id.
+        """
+        individual = await self.repo.get_user_case_by_id(case_id)
+        if individual is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="User case not found",
+            )
+        if not any(lesion.bone for lesion in individual.lesions):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Choose at least the bone (step 2) before publishing",
+            )
+
+        label = (individual.label or "").strip() or "Untitled case"
+        year = date.today().year
+        try:
+            async with self._tx():
+                publication = Publication(
+                    citation=f"{label}: case submitted through the app ({year}), not peer reviewed",
+                    authors="App user submission",
+                    year=year,
+                    title=label,
+                )
+                self.db.add(publication)
+                await self.db.flush()
+                individual.publication_id = publication.id
+                for lesion in individual.lesions:
+                    lesion.record_source = enum_defs.RecordSource.published
+                    lesion.case_ref = lesion.case_ref or label
+                    for image in lesion.images:
+                        image.publication_id = publication.id
+                publication_id = publication.id
+            await self.db.commit()
+        except IntegrityError as exc:
+            await self.db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Could not publish this case",
+            ) from exc
+        return publication_id
 
     async def delete_user_case(self, case_id: UUID) -> None:
         try:

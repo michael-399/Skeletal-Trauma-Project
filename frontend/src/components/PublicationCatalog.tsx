@@ -243,7 +243,7 @@ export const PublicationCatalog: React.FC<PublicationCatalogProps> = ({
       {onBack && (
         <nav className="crumb-bar" aria-label="Breadcrumb">
           <button type="button" onClick={onBack} className="crumb-bar__link">
-            ← My cases
+            ← Publications
           </button>
           <span className="crumb-bar__sep">/</span>
           <span className="crumb-bar__current">

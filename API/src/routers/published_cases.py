@@ -1,7 +1,7 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, status
-from models.search import LesionFullRecordResponse, LesionSearchResponse
+from models.search import LesionFullRecordResponse, LesionSearchResponse, SimilarLesionsResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from db.session import get_db
@@ -13,6 +13,7 @@ from models.published_cases import (
     PublishedCaseDetail,
     PublishedCaseSummary,
 )
+from models.user_cases import LesionCreate
 from services.published_case_service import PublishedCaseService
 
 router = APIRouter(prefix="/published-cases", tags=["published-cases"])
@@ -113,6 +114,21 @@ async def upload_published_lesion_image(
         presigned_url=service.presigned_image_url(image),
     )
     
+@router.post("/lesions/similar", response_model=SimilarLesionsResponse)
+async def similar_to_draft(
+    draft: LesionCreate,
+    q: str | None = Query(default=None, max_length=200),
+    limit: int = Query(default=10, ge=1, le=50),
+    service: PublishedCaseService = Depends(get_published_case_service),
+) -> SimilarLesionsResponse:
+    """Published lesions most similar to a lesion description that may not be saved yet.
+
+    Lets the form refresh its comparison list while the user is still typing (FR-23),
+    optionally narrowed to published lesions matching keywords `q` (FR-20).
+    """
+    return await service.similar_published_lesions(draft, limit=limit, q=q)
+
+
 @router.get("/lesions/search", response_model=LesionSearchResponse)
 async def search_published_lesions(
     q:str|None=Query(

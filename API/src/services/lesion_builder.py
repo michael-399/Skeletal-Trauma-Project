@@ -5,8 +5,18 @@ from typing import Any
 import models.enums as enum_defs
 from models.schemas import FieldSource, Lesion, Mark, Measurement, Observation
 
-_LESION_CHILDREN = {"marks", "measurements", "observations", "field_sources"}
+LESION_CHILDREN = {"marks", "measurements", "observations", "field_sources"}
 _MARK_CHILDREN = {"measurements", "observations"}
+
+
+def build_mark(mark_in: Any, lesion: Lesion) -> Mark:
+    """Build a Mark with its own measurements and observations, all tied to `lesion`."""
+    mark = Mark(**mark_in.model_dump(exclude=_MARK_CHILDREN))
+    for meas_in in mark_in.measurements:
+        mark.measurements.append(Measurement(lesion=lesion, **meas_in.model_dump()))
+    for obs_in in mark_in.observations:
+        mark.observations.append(Observation(lesion=lesion, **obs_in.model_dump()))
+    return mark
 
 
 def build_lesion(
@@ -21,19 +31,13 @@ def build_lesion(
     """
     lesion = Lesion(
         record_source=record_source,
-        **payload.model_dump(exclude=_LESION_CHILDREN),
+        **payload.model_dump(exclude=LESION_CHILDREN),
     )
     if lesion.interpretation_by is None:
         lesion.interpretation_by = default_interpretation_by
 
     for mark_in in payload.marks:
-        mark = Mark(**mark_in.model_dump(exclude=_MARK_CHILDREN))
-        for meas_in in mark_in.measurements:
-            mark.measurements.append(Measurement(lesion=lesion, **meas_in.model_dump()))
-        for obs_in in mark_in.observations:
-            mark.observations.append(Observation(lesion=lesion, **obs_in.model_dump()))
-        lesion.marks.append(mark)
-
+        lesion.marks.append(build_mark(mark_in, lesion))
     for meas_in in payload.measurements:
         lesion.measurements.append(Measurement(**meas_in.model_dump()))
     for obs_in in payload.observations:

@@ -142,6 +142,23 @@ class PublishedCaseRepository:
 
         return stmt.where(and_(*conditions))
     
+    async def list_lesions_with_context(
+        self, q: str | None = None
+    ) -> list[tuple[Lesion, Individual, Publication]]:
+        """Published lesions with their individual and publication, for similarity scoring.
+
+        With `q`, only lesions matching every keyword (same rules as the search) are returned.
+        """
+        stmt = (
+            select(Lesion, Individual, Publication)
+            .join(Individual, Lesion.individual_id == Individual.id)
+            .join(Publication, Individual.publication_id == Publication.id)
+            .options(*self._lesion_detail_options())
+            .order_by(Publication.year.desc().nullslast(), Lesion.case_ref.asc())
+        )
+        stmt = self._apply_lesion_filters(stmt, q=q)
+        return list((await self.db.execute(stmt)).all())
+
     async def search_lesions(
         self,
         *,
